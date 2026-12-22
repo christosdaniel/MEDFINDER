@@ -9,7 +9,7 @@ MedFinder helps patients find medicine fast. Patients search for a medicine, see
 | **Patient mobile app** | [`mobile/`](mobile) | Patients / customers | Expo (React Native) + Expo Router, iOS & Android |
 | **Pharmacy web app** | [`pharmacy-web/`](pharmacy-web) | Pharmacies | React + Vite |
 | **Admin console** | [`admin-web/`](admin-web) | MedFinder staff | React + Vite |
-| **API + database** | [`backend/`](backend) | All three apps | Node.js, Express, SQLite |
+| **API + database** | [`backend/`](backend) | All three apps | Node.js, Express, PostgreSQL (Supabase) |
 | **Stock Sync agent** | [`tools/stock-sync-agent/`](tools/stock-sync-agent) | Pharmacy's own computer | Node.js script, no dependencies |
 
 Design references: [use case diagram](docs/diagrams/use_case_diagram.drawio), [activity diagram](docs/diagrams/activity_diagram.drawio), and the Figma Make prototype. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the parts fit together.
@@ -53,7 +53,7 @@ Design references: [use case diagram](docs/diagrams/use_case_diagram.drawio), [a
 
 ## Quick start (local)
 
-Requires **Node.js 22.13 or newer** (the API uses Node's built-in SQLite).
+Requires **Node.js 22.13 or newer**. Locally the API uses an embedded PostgreSQL (PGlite, data in `backend/data/pglite`), so nothing else needs installing. In production it uses Supabase.
 
 ```bash
 npm install

@@ -7,7 +7,7 @@
                                               ▼
                                 MedFinder API (Express, Node 22)
                                               │
-                                     SQLite database (WAL)
+                              PostgreSQL (Supabase; PGlite locally)
                                               ▲
                 Stock Sync agent ── X-Sync-Key ┘   (runs on the pharmacy's PC,
                                                     uploads Excel/CSV/Access file)
@@ -57,9 +57,9 @@ Stock is deducted when the pharmacy **accepts** (so it can't be sold twice) and 
 - Mobile: JWT stored in `expo-secure-store`; on launch the app calls `/patient/me` and goes straight to Home. The last phone number is saved to pre-fill login.
 - Web apps: JWT stored in `localStorage`; a 401 response signs the user out.
 
-## Why SQLite
+## Database
 
-It needs no separate database server, is fast for this workload, and is easy to back up (one file). To scale beyond one server, move the same schema to PostgreSQL; queries are plain SQL.
+PostgreSQL. Production uses Supabase (`DATABASE_URL`); local development and tests use PGlite, an embedded Postgres, so the same SQL runs everywhere. The schema (`backend/src/schema.js`) is applied on start and is idempotent. Row level security is enabled with no policies and the Supabase API roles have no privileges, so only the API (connecting as the database owner) can read the data.
 
 ## Automatic medicine photos
 
