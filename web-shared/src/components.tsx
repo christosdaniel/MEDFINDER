@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState, type InputHTMLAttributes, type ReactNode } from 'react';
 import './styles.css';
 
 const PATHS: Record<string, ReactNode> = {
@@ -27,6 +27,8 @@ const PATHS: Record<string, ReactNode> = {
   download: (<><path d="M12 4v12M7 11l5 5 5-5" /><path d="M4 16v4h16v-4" /></>),
   link: (<><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" /><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" /></>),
   settings: (<><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z" /></>),
+  eye: (<><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z" /><circle cx="12" cy="12" r="3" /></>),
+  eyeOff: (<><path d="M3 3l18 18" /><path d="M10.6 5.1A10.6 10.6 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.2M6.6 6.6C3.8 8.4 2 12 2 12s3.6 7 10 7c1.8 0 3.4-.5 4.8-1.3" /><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" /></>),
   logout: (<><path d="M15 4h4v16h-4" /><path d="M10 17l-5-5 5-5M5 12h11" /></>),
   shield: (<><path d="M12 3 4 6v6c0 5 3.4 8.5 8 9 4.6-.5 8-4 8-9V6Z" /><path d="m9 12 2 2 4-4" /></>),
   flag: (<><path d="M5 21V4" /><path d="M5 4h12l-2 4 2 4H5" /></>),
@@ -290,6 +292,64 @@ export function PhotoPicker({ src, label, size = 96, round = false, onUpload, on
         {hint && <span className="muted small">{hint}</span>}
         {error && <span className="small" style={{ color: 'var(--red)' }}>{error}</span>}
       </div>
+    </div>
+  );
+}
+
+export type PhotoSuggestion = { title: string; thumbUrl: string; sourceUrl: string; author: string; license: string; credit: string };
+
+/** Grid of free photos from Wikimedia Commons to pick from with one click. */
+export function PhotoSuggestions({ load, onPick }: { load: () => Promise<{ suggestions: PhotoSuggestion[] }>; onPick: (s: PhotoSuggestion) => Promise<unknown> }) {
+  const [state, setState] = useState<'idle' | 'loading' | 'done' | 'error'>('idle');
+  const [items, setItems] = useState<PhotoSuggestion[]>([]);
+  const [error, setError] = useState('');
+  const [picking, setPicking] = useState<string | null>(null);
+  const search = () => {
+    setState('loading'); setError('');
+    load().then((r) => { setItems(r.suggestions); setState('done'); }).catch((e) => { setError(e.message); setState('error'); });
+  };
+  if (state === 'idle') {
+    return <button type="button" className="btn btn-secondary btn-sm" onClick={search}><Icon name="search" size={16} /> Find photo online</button>;
+  }
+  return (
+    <div className="stack" style={{ gap: 8 }}>
+      {state === 'loading' && <Spinner label="Searching free photos on Wikimedia Commons…" />}
+      {state === 'error' && <div className="error-box">{error} <button type="button" className="btn btn-ghost btn-sm" onClick={search}>Try again</button></div>}
+      {state === 'done' && !items.length && <p className="muted small">No free photos found for this medicine. Upload your own instead.</p>}
+      {state === 'done' && items.length > 0 && (
+        <>
+          <p className="muted small">Free photos from Wikimedia Commons. Click one to use it. Check it shows the right medicine.</p>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(110px, 1fr))', gap: 8 }}>
+            {items.map((s) => (
+              <button type="button" key={s.sourceUrl} title={`${s.title}\n${s.credit}`} disabled={!!picking}
+                onClick={() => { setPicking(s.sourceUrl); onPick(s).catch((e) => setError(e.message)).finally(() => setPicking(null)); }}
+                style={{ border: '1px solid var(--line)', borderRadius: 10, padding: 4, background: '#fff', cursor: 'pointer', textAlign: 'left' }}>
+                <div style={{ position: 'relative' }}>
+                  <img src={s.thumbUrl} alt={s.title} loading="lazy" style={{ width: '100%', aspectRatio: '1', objectFit: 'cover', borderRadius: 8, display: 'block' }} />
+                  {picking === s.sourceUrl && <span style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', background: 'rgba(255,255,255,.7)' }}><span className="spinner dark" /></span>}
+                </div>
+                <span style={{ display: 'block', fontSize: 11, color: 'var(--muted)', marginTop: 4, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s.license} · {s.author}</span>
+              </button>
+            ))}
+          </div>
+          {error && <div className="error-box">{error}</div>}
+        </>
+      )}
+    </div>
+  );
+}
+
+/** Password box with a show/hide button. Accepts the same props as <input>. */
+export function PasswordInput(props: InputHTMLAttributes<HTMLInputElement>) {
+  const [visible, setVisible] = useState(false);
+  return (
+    <div style={{ position: 'relative' }}>
+      <input {...props} type={visible ? 'text' : 'password'} style={{ ...(props.style || {}), paddingRight: 44 }} />
+      <button type="button" className="icon-btn" onClick={() => setVisible((v) => !v)}
+        aria-label={visible ? 'Hide password' : 'Show password'} title={visible ? 'Hide password' : 'Show password'}
+        style={{ position: 'absolute', right: 6, top: '50%', transform: 'translateY(-50%)' }}>
+        <Icon name={visible ? 'eyeOff' : 'eye'} size={18} />
+      </button>
     </div>
   );
 }

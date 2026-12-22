@@ -9,7 +9,7 @@ MedFinder helps patients find medicine fast. Patients search for a medicine, see
 | **Patient mobile app** | [`mobile/`](mobile) | Patients / customers | Expo (React Native) + Expo Router, iOS & Android |
 | **Pharmacy web app** | [`pharmacy-web/`](pharmacy-web) | Pharmacies | React + Vite |
 | **Admin console** | [`admin-web/`](admin-web) | MedFinder staff | React + Vite |
-| **API + database** | [`backend/`](backend) | All three apps | Node.js, Express, SQLite |
+| **API + database** | [`backend/`](backend) | All three apps | Node.js, Express, PostgreSQL (Supabase) |
 | **Stock Sync agent** | [`tools/stock-sync-agent/`](tools/stock-sync-agent) | Pharmacy's own computer | Node.js script, no dependencies |
 
 Design references: [use case diagram](docs/diagrams/use_case_diagram.drawio), [activity diagram](docs/diagrams/activity_diagram.drawio), and the Figma Make prototype. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the parts fit together.
@@ -33,7 +33,7 @@ Design references: [use case diagram](docs/diagrams/use_case_diagram.drawio), [a
 ### Pharmacy web app
 - **Register** the pharmacy (licence, contact, address, map pin from GPS or coordinates, bio, opening hours, delivery fee). It goes live after admin approval.
 - **Dashboard**: new orders, today's sales, low stock, orders this week, and medicines patients are looking for.
-- **Stock & prices**: add medicines, edit price and quantity in place, low-stock thresholds, and a **photo of each medicine** (the pack the pharmacy sells). The first photo of a medicine also becomes its default picture for patients.
+- **Stock & prices**: add medicines, edit price and quantity in place, low-stock thresholds, and a **photo of each medicine** (the pack the pharmacy sells). The first photo of a medicine also becomes its default picture for patients. **Medicines without a photo get one automatically** from Wikimedia Commons (free-licence photos only, credited), and pharmacies can pick from suggested photos with one click.
 - **Profile picture** (logo or shopfront) so patients recognise the pharmacy.
 - **Link your database**:
   - Upload **Excel (.xlsx), CSV, or Microsoft Access (.mdb / .accdb)**. Columns are detected automatically (e.g. "Drug Name", "Selling Price", "Qty on hand") with a preview and manual column mapping. Choose *update listed medicines* or *full stock take*.
@@ -53,7 +53,7 @@ Design references: [use case diagram](docs/diagrams/use_case_diagram.drawio), [a
 
 ## Quick start (local)
 
-Requires **Node.js 22.13 or newer** (the API uses Node's built-in SQLite).
+Requires **Node.js 22.13 or newer**. Locally the API uses an embedded PostgreSQL (PGlite, data in `backend/data/pglite`), so nothing else needs installing. In production it uses Supabase.
 
 ```bash
 npm install

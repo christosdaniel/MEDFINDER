@@ -1,16 +1,28 @@
 # Deploying MedFinder
 
-## Quick hosted demo: Render (API) + GitHub Pages (web apps)
+## Hosting: Supabase (database) + Render (API) + GitHub Pages (web apps)
 
-The pharmacy portal and admin console are static web apps, so GitHub Pages can host them. The API is a server, so it runs on Render (free tier).
+All data (accounts, pharmacies, stock, orders, photos) lives in **Supabase Postgres**, so nothing is lost when Render restarts or redeploys the API. The API itself runs on Render; the web apps on GitHub Pages.
 
-**1. Host the API on Render**
-1. Sign in at https://render.com with GitHub.
-2. **New → Blueprint**, pick the `MEDFINDER` repository. Render reads `render.yaml`.
-3. Enter an `ADMIN_PASSWORD` when asked, then **Apply**.
-4. When it's live, open `https://<your-service>.onrender.com/api/health`. You should see `{"ok":true,...}`. Copy the service URL.
+**1. Supabase database** (project `medfinder`, region US West; the tables are created by the API on first start and are locked so Supabase's public web API cannot read them)
+1. Open https://supabase.com/dashboard → project **medfinder**.
+2. **Project Settings → Database → Reset database password**. Choose a strong password and keep it safe.
+3. Click **Connect** (top of the page) → **Session pooler** → copy the connection string. It looks like
+   `postgresql://postgres.bydqyiclcyxerllwqvqv:[YOUR-PASSWORD]@aws-0-us-west-1.pooler.supabase.com:5432/postgres`
+   Replace `[YOUR-PASSWORD]` with the password from step 2. Use the **Session pooler** one (it works from Render; the "Direct connection" doesn't).
 
-Free-plan notes: the service sleeps after 15 minutes without traffic (the first request then takes up to a minute), and the database resets on restart because there's no disk. Demo data is reloaded automatically (`SEED_DEMO=true`). For real users, add a disk and set `DB_PATH` (see `render.yaml`), connect SMS, and set `SEED_DEMO` and `EXPOSE_DEV_OTP` to `false`.
+**2. API on Render**
+1. Sign in at https://render.com with GitHub. If the `medfinder-api` service already exists, open it; otherwise **New → Blueprint**, pick the `MEDFINDER` repository and **Apply**.
+2. Service → **Environment**: set
+   - `DATABASE_URL` = the Supabase connection string from step 1
+   - `ADMIN_PASSWORD` = the password you want for the admin console
+   - `SEED_DEMO` = `false` (no demo data)
+3. **Save, rebuild and deploy**. In **Logs** you should see `Database: PostgreSQL (DATABASE_URL)` and `Created admin account …`.
+4. Open `https://<your-service>.onrender.com/api/health` → `{"ok":true,...}`.
+
+The admin account is created once, the first time the API starts on an empty database. Changing `ADMIN_PASSWORD` later does not change it: use *Admin → Settings → Change your password*.
+
+Render's free plan still sleeps after 15 minutes without traffic (the first request then takes up to a minute), but no data is lost.
 
 **2. Publish the web apps on GitHub Pages**
 1. Repository **Settings → Pages → Build and deployment → Source: GitHub Actions**.
@@ -39,12 +51,12 @@ npm install --omit=dev
 
 ```bash
 NODE_ENV=production JWT_SECRET=<long random string> ADMIN_EMAIL=you@example.com ADMIN_PASSWORD=<strong> \
-CORS_ORIGINS=https://pharmacy.example.com,https://admin.example.com DB_PATH=/data/medfinder.db \
+CORS_ORIGINS=https://pharmacy.example.com,https://admin.example.com DATABASE_URL=postgresql://... \
 npm start -w backend
 ```
 
 - Put it behind HTTPS (Caddy / Nginx / the platform's TLS).
-- Back up the database file (`DB_PATH`) daily.
+- Backups: Supabase takes daily backups of the database (Project → Database → Backups).
 - In production the OTP code is **not** returned in responses. Implement your SMS provider in `backend/src/lib/sms.js` (e.g. Hubtel, Arkesel, mNotify, Twilio) and set `SMS_PROVIDER`.
 - Subscription payments are recorded by `POST /api/pharmacy/subscription/pay`. For real payments, call your provider (e.g. Paystack, Hubtel MoMo) and record the payment from its verified webhook.
 
