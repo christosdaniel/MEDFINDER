@@ -13,7 +13,7 @@ import { colors, font } from '../../lib/theme';
 
 export default function Profile() {
   const router = useRouter();
-  const { patient, setPatient, signOut, supportPhone } = useSession();
+  const { patient, setPatient, signOut, supportPhone, features } = useSession();
   const [uploading, setUploading] = useState(false);
   if (!patient) return null;
 
@@ -46,6 +46,7 @@ export default function Profile() {
   const items: [keyof typeof Ionicons.glyphMap, string, () => void][] = [
     ['person-outline', 'Edit profile', () => router.push('/edit-profile')],
     ['location-outline', 'Saved addresses', () => router.push('/addresses')],
+    ...(features.health_assistant ? [['medkit-outline', 'Health assistant (AI)', () => router.push('/assistant')] as [keyof typeof Ionicons.glyphMap, string, () => void]] : []),
     ['color-palette-outline', 'Appearance & preferences', () => router.push('/settings')],
     ['bag-handle-outline', 'My orders', () => router.push('/(tabs)/orders')],
     ['notifications-outline', 'Notifications & restock alerts', () => router.push('/notifications')],

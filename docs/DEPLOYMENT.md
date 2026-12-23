@@ -17,6 +17,7 @@ All data (accounts, pharmacies, stock, orders, photos) lives in **Supabase Postg
    - `DATABASE_URL` = the Supabase connection string from step 1
    - `ADMIN_PASSWORD` = the password you want for the admin console
    - `SEED_DEMO` = `false` (no demo data)
+   - `ANTHROPIC_API_KEY` = a Claude API key (https://console.anthropic.com → API keys) to turn on the patient app's Health Assistant. Without it the assistant is hidden. Optional `ASSISTANT_MODEL` overrides the model (default `claude-opus-5-6`).
 3. **Save, rebuild and deploy**. In **Logs** you should see `Database: PostgreSQL (DATABASE_URL)` and `Created admin account …`.
 4. Open `https://<your-service>.onrender.com/api/health`. It must say `"database":"postgres"`. If it says `"embedded"`, `DATABASE_URL` is missing: accounts would be kept in a temporary database and lost whenever the server sleeps or restarts.
 

@@ -114,6 +114,7 @@ const defaultFlags = [
   ['stock_import', 'Excel / Access stock import', 'Pharmacies can upload spreadsheets or Access databases', 'pharmacy'],
   ['sync_agent', 'Automatic stock sync agent', 'Pharmacies can link a local stock file that syncs automatically', 'pharmacy'],
   ['auto_medicine_photos', 'Automatic medicine photos', 'Find a free photo on Wikimedia Commons when a medicine has no picture', 'all'],
+  ['health_assistant', 'Health assistant (AI)', 'Patients can chat with the AI health assistant about medicines and symptoms. Needs ANTHROPIC_API_KEY on the server', 'patient'],
   ['maintenance_mode', 'Maintenance mode', 'Show a maintenance banner and block new orders', 'all'],
 ];
 const defaultSettings = {

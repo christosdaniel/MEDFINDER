@@ -26,6 +26,10 @@ services:
       # Supabase → Project Settings → Database → Connect → Session pooler.
       - key: DATABASE_URL
         sync: false            # you paste this in the Render dashboard
+      # Claude API key for the patient app's Health Assistant (console.anthropic.com → API keys).
+      # Without it the assistant stays hidden in the app.
+      - key: ANTHROPIC_API_KEY
+        sync: false            # you paste this in the Render dashboard
       # No demo data in production.
       - key: SEED_DEMO
         value: "false"
