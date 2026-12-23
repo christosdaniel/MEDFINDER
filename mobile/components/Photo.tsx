@@ -5,7 +5,7 @@ import { Image, Modal, Platform, Pressable, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { imageUrl } from '../lib/api';
-import { colors } from '../lib/theme';
+import { colors, font } from '../lib/theme';
 import { show } from '../lib/dialog';
 
 /** Round (person) or rounded-square (pharmacy) picture with a letter fallback. */
@@ -16,7 +16,7 @@ export function ProfilePic({ imageId, label, size = 44, round = true, icon }: { 
   if (uri && !failed) return <Image source={{ uri }} onError={() => setFailed(true)} style={{ width: size, height: size, borderRadius: r, backgroundColor: '#fff', borderWidth: 1, borderColor: colors.line }} accessibilityLabel={label} />;
   return (
     <View style={{ width: size, height: size, borderRadius: r, backgroundColor: colors.tint, alignItems: 'center', justifyContent: 'center' }}>
-      {icon ? <Ionicons name={icon} size={size * 0.48} color={colors.green3} /> : <Text style={{ color: colors.green, fontWeight: '700', fontSize: size * 0.4 }}>{(label || '?')[0].toUpperCase()}</Text>}
+      {icon ? <Ionicons name={icon} size={size * 0.48} color={colors.green3} /> : <Text style={{ color: colors.green, fontFamily: font.bold, fontSize: size * 0.4 }}>{(label || '?')[0].toUpperCase()}</Text>}
     </View>
   );
 }
@@ -28,7 +28,7 @@ export function PhotoViewer({ imageId, title, credit, onClose }: { imageId: numb
     <Modal visible={!!uri} transparent animationType="fade" onRequestClose={onClose}>
       <Pressable onPress={onClose} style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.88)', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
         {uri && <Image source={{ uri }} style={{ width: '100%', height: '70%' }} resizeMode="contain" />}
-        {title && <Text style={{ color: '#fff', fontSize: 16, fontWeight: '700', marginTop: 16, textAlign: 'center' }}>{title}</Text>}
+        {title && <Text style={{ color: '#fff', fontSize: 16, fontFamily: font.bold, marginTop: 16, textAlign: 'center' }}>{title}</Text>}
         {credit && <Text style={{ color: '#cfd8d3', fontSize: 11, marginTop: 6, textAlign: 'center' }}>{credit}</Text>}
         <Text style={{ color: '#cfd8d3', marginTop: 8 }}>Tap anywhere to close</Text>
       </Pressable>

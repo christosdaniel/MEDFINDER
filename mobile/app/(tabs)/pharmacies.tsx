@@ -4,7 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { Chip, Empty, ErrorBox, Loading, s } from '../../components/ui';
-import PharmacyRow from '../../components/PharmacyRow';
+import { CartBar, PharmacyCard } from '../../components/cards';
 import PharmacyMap from '../../components/PharmacyMap';
 import type { PharmacySummary } from '../../lib/api';
 import { useApi, useSession } from '../../lib/session';
@@ -28,14 +28,14 @@ export default function Pharmacies() {
         keyExtractor={(p) => String(p.id)}
         onRefresh={reload}
         refreshing={loading && !!data}
-        contentContainerStyle={{ padding: 18, gap: 10, paddingBottom: 40 }}
+        contentContainerStyle={{ padding: 18, gap: 24, paddingBottom: 110 }}
         ListHeaderComponent={
           <View style={{ gap: 12, marginBottom: 6 }}>
             <View style={s.rowBetween}>
               <Text style={s.h1}>Pharmacies</Text>
-              <Pressable onPress={refreshLocation} style={s.row}><Ionicons name="locate" size={18} color={colors.green3} /><Text style={{ color: colors.green3, fontWeight: '600' }}>Update location</Text></Pressable>
+              <Pressable onPress={refreshLocation} style={s.iconBtn} accessibilityLabel="Update my location"><Ionicons name="locate" size={20} color={colors.green} /></Pressable>
             </View>
-            <View style={[s.inputWrap, { backgroundColor: '#fff' }]}>
+            <View style={s.inputWrap}>
               <Ionicons name="search" size={20} color={colors.muted} />
               <TextInput value={text} onChangeText={setText} placeholder="Search by name or area" placeholderTextColor="#94a39b" style={s.input} />
             </View>
@@ -49,8 +49,9 @@ export default function Pharmacies() {
           </View>
         }
         ListEmptyComponent={loading ? <Loading /> : <Empty icon="storefront-outline" title="No pharmacies found" text="Try a different name or area." />}
-        renderItem={({ item }) => <PharmacyRow p={item} />}
+        renderItem={({ item }) => <PharmacyCard p={item} />}
       />
+      <CartBar />
     </SafeAreaView>
   );
 }

@@ -6,7 +6,7 @@ import { useRouter } from 'expo-router';
 import { Card, Empty, Header, Loading, s } from '../components/ui';
 import { api } from '../lib/api';
 import { useApi } from '../lib/session';
-import { colors, timeAgo } from '../lib/theme';
+import { colors, timeAgo, font } from '../lib/theme';
 
 type N = { id: number; type: string; title: string; body: string; read: boolean; createdAt: string; data: any };
 type A = { id: number; medicineId: number; name: string; strength: string; notifiedAt: string | null };
@@ -37,7 +37,7 @@ export default function Notifications() {
               <Card key={a.id} style={s.row}>
                 <Ionicons name="notifications-outline" size={20} color={colors.amberText} />
                 <Text style={[s.body, { flex: 1 }]}>{a.name} {a.strength}</Text>
-                <Pressable onPress={() => removeAlert(a)}><Text style={{ color: colors.red, fontWeight: '600' }}>Remove</Text></Pressable>
+                <Pressable onPress={() => removeAlert(a)}><Text style={{ color: colors.red, fontFamily: font.semibold }}>Remove</Text></Pressable>
               </Card>
             ))}
           </View>

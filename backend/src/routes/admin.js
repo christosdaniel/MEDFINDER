@@ -8,7 +8,7 @@ import { notify } from '../lib/notify.js';
 import { pharmacyProfile } from './pharmacy.js';
 import { patientProfile } from './patient.js';
 import { loadOrder, loadOrders, serializeOrder } from './orders-common.js';
-import { imageUpload, saveImage } from '../lib/images.js';
+import { imageUpload, saveImage, deleteImage } from '../lib/images.js';
 import { suggestPhotos, importPhoto, enqueuePhotoLookup, lookupStatus, creditText } from '../lib/photoLookup.js';
 
 const r = Router();
@@ -250,6 +250,16 @@ r.post('/medicines/:id/image', imageUpload.single('image'), async (req, res) => 
   (await db.run('UPDATE medicines SET image_id = ? WHERE id = ?', id, m.id));
   await audit(req, 'medicine.image', `medicine:${m.id}`);
   res.json({ imageId: id });
+});
+
+/** Remove a wrong catalogue photo. The automatic lookup won't put one back by itself. */
+r.delete('/medicines/:id/image', async (req, res) => {
+  const m = (await db.get('SELECT * FROM medicines WHERE id = ?', Number(req.params.id)));
+  if (!m) throw notFound('Medicine not found');
+  await db.run('UPDATE medicines SET image_id = NULL, photo_checked_at = now() WHERE id = ?', m.id);
+  if (m.image_id) await deleteImage(m.image_id);
+  await audit(req, 'medicine.image_removed', `medicine:${m.id}`);
+  res.json({ imageId: null });
 });
 
 r.get('/medicines/:id/photo-suggestions', async (req, res) => {

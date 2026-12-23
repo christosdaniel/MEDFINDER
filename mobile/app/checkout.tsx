@@ -7,7 +7,7 @@ import { Button, Card, Empty, ErrorBox, Header, Input, s } from '../components/u
 import { api } from '../lib/api';
 import MedicineIcon from '../components/MedicineIcon';
 import { useSession } from '../lib/session';
-import { colors, money } from '../lib/theme';
+import { colors, money, font } from '../lib/theme';
 
 /** Choose pickup or delivery, payment, review and place the order. */
 export default function Checkout() {
@@ -64,12 +64,12 @@ export default function Checkout() {
                 <View style={{ flex: 1 }}><Text style={s.h3}>{i.name} <Text style={s.muted}>{i.strength}</Text></Text><Text style={s.muted}>{money(i.price)} each</Text></View>
                 <View style={[s.row, { gap: 6 }]}>
                   <Pressable onPress={() => setQty(i.medicineId, i.quantity - 1)} style={step}><Ionicons name={i.quantity === 1 ? 'trash-outline' : 'remove'} size={16} color={colors.green} /></Pressable>
-                  <Text style={{ fontWeight: '700', minWidth: 18, textAlign: 'center' }}>{i.quantity}</Text>
+                  <Text style={{ fontFamily: font.bold, minWidth: 18, textAlign: 'center' }}>{i.quantity}</Text>
                   <Pressable onPress={() => setQty(i.medicineId, i.quantity + 1)} style={step}><Ionicons name="add" size={16} color={colors.green} /></Pressable>
                 </View>
               </View>
             ))}
-            <Pressable onPress={() => router.push(`/pharmacy/${p.id}`)} style={{ paddingVertical: 10 }}><Text style={{ color: colors.green3, fontWeight: '600' }}>+ Add more from {p.name}</Text></Pressable>
+            <Pressable onPress={() => router.push(`/pharmacy/${p.id}`)} style={{ paddingVertical: 10 }}><Text style={{ color: colors.green3, fontFamily: font.semibold }}>+ Add more from {p.name}</Text></Pressable>
           </Card>
 
           <Text style={s.h3}>How do you want to get it?</Text>

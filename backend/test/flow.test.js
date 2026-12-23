@@ -477,3 +477,18 @@ test('automatic photos only use a pack photo, never adverts or street scenes', a
   scoreCandidate(pack, para);
   assert.equal(pack.confident, true);
 });
+
+test('admin can remove a wrong catalogue photo', async () => {
+  const { token } = await call('POST', '/admin/auth/login', { body: { email: 'admin@test.gh', password: 'Admin@12345' } });
+  const { medicines } = await call('GET', '/admin/medicines', { token });
+  const id = medicines[0].id;
+  const png = await (await import('sharp')).default({ create: { width: 40, height: 40, channels: 3, background: '#22aa66' } }).png().toBuffer();
+  const form = new FormData();
+  form.append('image', new Blob([png], { type: 'image/png' }), 'p.png');
+  const up = await call('POST', `/admin/medicines/${id}/image`, { token, form });
+  assert.equal(up.status, 200, up.error);
+  const del = await call('DELETE', `/admin/medicines/${id}/image`, { token });
+  assert.equal(del.status, 200, del.error);
+  const med = await call('GET', `/medicines/${id}/pharmacies`);
+  assert.equal(med.medicine.imageId, null);
+});

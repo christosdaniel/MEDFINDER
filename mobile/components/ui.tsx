@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps, type ViewStyle, type StyleProp } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { colors, radius, shadow } from '../lib/theme';
+import { colors, radius, font } from '../lib/theme';
 
 type IconName = keyof typeof Ionicons.glyphMap;
 
@@ -25,7 +25,7 @@ export function Button({ title, onPress, variant = 'primary', icon, loading, dis
 }
 const btn = {
   primary: { box: { backgroundColor: colors.green }, text: { color: '#fff' } },
-  secondary: { box: { backgroundColor: '#fff', borderWidth: 1, borderColor: colors.line }, text: { color: colors.green } },
+  secondary: { box: { backgroundColor: colors.tint }, text: { color: colors.green } },
   ghost: { box: { backgroundColor: 'transparent' }, text: { color: colors.green3 } },
   danger: { box: { backgroundColor: colors.redBg }, text: { color: colors.red } },
 };
@@ -106,8 +106,8 @@ export function Section({ title, action, onAction, children }: { title: string; 
   return (
     <View style={{ gap: 12 }}>
       <View style={s.rowBetween}>
-        <Text style={s.h3}>{title}</Text>
-        {action && <Pressable onPress={onAction}><Text style={{ color: colors.green3, fontWeight: '600' }}>{action}</Text></Pressable>}
+        <Text style={s.h2}>{title}</Text>
+        {action && <Pressable onPress={onAction} style={{ backgroundColor: colors.tint2, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999 }}><Text style={{ color: colors.green, fontFamily: font.bold, fontSize: 13 }}>{action}</Text></Pressable>}
       </View>
       {children}
     </View>
@@ -117,7 +117,7 @@ export function Section({ title, action, onAction, children }: { title: string; 
 export function Avatar({ letter, size = 44, color = colors.green }: { letter: string; size?: number; color?: string }) {
   return (
     <View style={{ width: size, height: size, borderRadius: size * 0.28, backgroundColor: colors.tint, alignItems: 'center', justifyContent: 'center' }}>
-      <Text style={{ color, fontWeight: '700', fontSize: size * 0.4 }}>{letter.toUpperCase()}</Text>
+      <Text style={{ color, fontFamily: font.bold, fontSize: size * 0.4 }}>{letter.toUpperCase()}</Text>
     </View>
   );
 }
@@ -126,7 +126,7 @@ export function Chip({ label, active, onPress, icon }: { label: string; active?:
   return (
     <Pressable onPress={onPress} style={[s.chip, active && { backgroundColor: colors.green, borderColor: colors.green }]}>
       {icon && <Ionicons name={icon} size={14} color={active ? '#fff' : colors.muted} />}
-      <Text style={{ color: active ? '#fff' : colors.text, fontWeight: '600', fontSize: 13 }}>{label}</Text>
+      <Text style={{ color: active ? '#fff' : colors.text, fontFamily: font.bold, fontSize: 14 }}>{label}</Text>
     </Pressable>
   );
 }
@@ -134,29 +134,29 @@ export function Chip({ label, active, onPress, icon }: { label: string; active?:
 export const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
   pad: { padding: 18, gap: 18 },
-  h1: { fontSize: 26, fontWeight: '800', color: colors.text, letterSpacing: -0.3 },
-  h2: { fontSize: 20, fontWeight: '700', color: colors.text },
-  h3: { fontSize: 16, fontWeight: '700', color: colors.text },
-  body: { fontSize: 15, color: colors.text, lineHeight: 21 },
-  muted: { fontSize: 13, color: colors.muted },
-  label: { fontSize: 13, fontWeight: '600', color: colors.text },
-  hint: { fontSize: 12, color: colors.muted },
+  h1: { fontSize: 30, lineHeight: 34, fontFamily: font.heavy, color: colors.text, letterSpacing: -0.6 },
+  h2: { fontSize: 22, lineHeight: 27, fontFamily: font.heavy, color: colors.text, letterSpacing: -0.3 },
+  h3: { fontSize: 16, lineHeight: 21, fontFamily: font.bold, color: colors.text },
+  body: { fontSize: 15, color: colors.text, lineHeight: 22, fontFamily: font.regular },
+  muted: { fontSize: 13, lineHeight: 18, color: colors.muted, fontFamily: font.medium },
+  label: { fontSize: 13, fontFamily: font.semibold, color: colors.text },
+  hint: { fontSize: 12, color: colors.muted, fontFamily: font.regular },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
-  btn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: radius.s + 2, paddingVertical: 14, paddingHorizontal: 18 },
-  btnSmall: { paddingVertical: 8, paddingHorizontal: 12, borderRadius: radius.s },
-  btnText: { fontSize: 15, fontWeight: '700' },
-  inputWrap: { flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderColor: colors.line, borderRadius: radius.s + 2, backgroundColor: '#fff', paddingHorizontal: 14 },
-  input: { flex: 1, paddingVertical: 13, fontSize: 15, color: colors.text },
-  card: { backgroundColor: '#fff', borderRadius: radius.m, padding: 16, borderWidth: 1, borderColor: colors.line, ...shadow },
+  btn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: radius.pill, paddingVertical: 15, paddingHorizontal: 22 },
+  btnSmall: { paddingVertical: 9, paddingHorizontal: 14 },
+  btnText: { fontSize: 16, fontFamily: font.bold },
+  inputWrap: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1.5, borderColor: 'transparent', borderRadius: radius.m, backgroundColor: colors.tint2, paddingHorizontal: 16 },
+  input: { flex: 1, paddingVertical: 15, fontSize: 16, color: colors.text, fontFamily: font.medium, outlineStyle: 'none' } as any,
+  card: { backgroundColor: '#fff', borderRadius: radius.l - 4, padding: 16, borderWidth: 1, borderColor: colors.line },
   badge: { paddingHorizontal: 10, paddingVertical: 3, borderRadius: 999, alignSelf: 'flex-start' },
-  badgeText: { fontSize: 12, fontWeight: '700' },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, paddingVertical: 10, backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: colors.line },
-  headerTitle: { fontSize: 18, fontWeight: '700', color: colors.text },
-  iconBtn: { width: 38, height: 38, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  badgeText: { fontSize: 12, fontFamily: font.bold },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 10, backgroundColor: '#fff' },
+  headerTitle: { fontSize: 18, fontFamily: font.heavy, color: colors.text, letterSpacing: -0.2 },
+  iconBtn: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.tint2 },
   empty: { alignItems: 'center', padding: 32, gap: 8 },
   emptyIcon: { width: 60, height: 60, borderRadius: 18, backgroundColor: colors.tint, alignItems: 'center', justifyContent: 'center', marginBottom: 6 },
   errorBox: { flexDirection: 'row', gap: 8, alignItems: 'center', backgroundColor: colors.redBg, padding: 12, borderRadius: radius.s },
-  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, borderWidth: 1, borderColor: colors.line, backgroundColor: '#fff' },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 16, paddingVertical: 9, borderRadius: 999, backgroundColor: colors.tint2 },
   divider: { height: 1, backgroundColor: colors.line },
 });

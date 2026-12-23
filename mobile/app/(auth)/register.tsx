@@ -4,7 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Button, ErrorBox, Header, Input, s } from '../../components/ui';
 import { api } from '../../lib/api';
-import { colors } from '../../lib/theme';
+import { colors, font } from '../../lib/theme';
 
 export default function Register() {
   const router = useRouter();
@@ -43,7 +43,7 @@ export default function Register() {
           <Button title="Continue" onPress={submit} loading={busy} disabled={!f.firstName || !f.lastName || !f.phone || !f.password} />
           <Text style={[s.muted, { textAlign: 'center', fontSize: 12 }]}>By continuing you agree to MedFinder's terms and privacy policy.</Text>
           <Pressable onPress={() => router.replace('/(auth)/login')}>
-            <Text style={[s.muted, { textAlign: 'center' }]}>Already have an account? <Text style={{ color: colors.green3, fontWeight: '700' }}>Log in</Text></Text>
+            <Text style={[s.muted, { textAlign: 'center' }]}>Already have an account? <Text style={{ color: colors.green3, fontFamily: font.bold }}>Log in</Text></Text>
           </Pressable>
         </ScrollView>
       </KeyboardAvoidingView>

@@ -8,7 +8,7 @@ import { api, type Order } from '../../lib/api';
 import MedicineIcon from '../../components/MedicineIcon';
 import { ProfilePic } from '../../components/Photo';
 import { useApi } from '../../lib/session';
-import { colors, fmtDateTime, money } from '../../lib/theme';
+import { colors, fmtDateTime, money, font } from '../../lib/theme';
 import { confirmBox, show } from '../../lib/dialog';
 
 const PICKUP = ['pending', 'accepted', 'preparing', 'ready', 'completed'];
@@ -72,7 +72,7 @@ export default function OrderScreen() {
                   {i < steps.length - 1 && <View style={{ width: 2, height: 26, backgroundColor: i < current ? colors.green2 : colors.line }} />}
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Text style={[s.h3, !done && { color: colors.muted, fontWeight: '500' }]}>{LABEL[st]}</Text>
+                  <Text style={[s.h3, !done && { color: colors.muted, fontFamily: font.medium }]}>{LABEL[st]}</Text>
                   {ev && <Text style={s.muted}>{fmtDateTime(ev.at)}{ev.note && ev.note !== LABEL[st] ? ` · ${ev.note}` : ''}</Text>}
                 </View>
               </View>

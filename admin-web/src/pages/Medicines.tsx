@@ -46,7 +46,8 @@ function EditMedicine({ m, onClose, onDone }: { m: any; onClose: () => void; onD
       <div className="stack">
         <Field label="Default photo" hint="Shown to patients wherever a pharmacy hasn't added its own photo of this medicine.">
           <PhotoPicker src={imageUrl(f.imageId)} label={m.name} size={88} hint={f.imageCredit || undefined}
-            onUpload={async (file) => { const fd = new FormData(); fd.append('image', file); const r = await api.post(`/admin/medicines/${m.id}/image`, fd); setF({ ...f, imageId: r.imageId, imageCredit: null }); toast('Photo updated'); }} />
+            onUpload={async (file) => { const fd = new FormData(); fd.append('image', file); const r = await api.post(`/admin/medicines/${m.id}/image`, fd); setF({ ...f, imageId: r.imageId, imageCredit: null }); toast('Photo updated'); }}
+            onRemove={async () => { await api.del(`/admin/medicines/${m.id}/image`); setF({ ...f, imageId: null, imageCredit: null }); toast('Photo removed'); }} />
           <div className="mt-s">
             <PhotoSuggestions
               load={() => api.get(`/admin/medicines/${m.id}/photo-suggestions`)}

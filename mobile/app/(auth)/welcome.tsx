@@ -1,40 +1,45 @@
 import { Image, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { Button, s } from '../../components/ui';
-import { colors } from '../../lib/theme';
+import { colors, font } from '../../lib/theme';
 
-const POINTS: [keyof typeof Ionicons.glyphMap, string, string][] = [
-  ['search', 'Search any medicine', 'See which pharmacies have it in stock right now'],
-  ['pricetags-outline', 'Compare prices', 'Find the best price and the nearest pharmacy'],
-  ['bicycle-outline', 'Pickup or delivery', 'Order ahead and collect, or get it delivered'],
+// Pack shapes scattered over the green stage: [icon, left %, top, size, tilt, tile colour]
+const PACKS: [keyof typeof MaterialCommunityIcons.glyphMap, string, number, number, string, string][] = [
+  ['pill-multiple', '8%', 40, 86, '-10deg', colors.tint],
+  ['bottle-tonic-plus-outline', '58%', 18, 96, '8deg', colors.sunBg],
+  ['pill', '36%', 150, 78, '14deg', '#e8f1fb'],
+  ['lungs', '70%', 170, 70, '-12deg', colors.tint],
+  ['package-variant-closed', '4%', 210, 72, '6deg', '#fdece7'],
 ];
 
 export default function Welcome() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   return (
-    <SafeAreaView style={[s.screen, { backgroundColor: '#fff' }]}>
-      <View style={{ flex: 1, padding: 24, justifyContent: 'space-between' }}>
-        <View style={{ alignItems: 'center', marginTop: 30 }}>
-          <Image source={require('../../assets/logo.png')} style={{ width: 300, height: 100 }} resizeMode="contain" />
+    <View style={[s.screen, { backgroundColor: colors.green }]}>
+      <View style={{ flex: 1, paddingTop: insets.top + 16 }}>
+        <View style={{ alignSelf: 'center', backgroundColor: '#fff', borderRadius: 999, paddingHorizontal: 18, paddingVertical: 8 }}>
+          <Image source={require('../../assets/logo.png')} style={{ width: 170, height: 46 }} resizeMode="contain" accessibilityLabel="MedFinder" />
         </View>
-        <View style={{ gap: 22 }}>
-          <Text style={[s.h1, { fontSize: 30 }]}>Find your medicine fast</Text>
-          {POINTS.map(([icon, t, d]) => (
-            <View key={t} style={s.row}>
-              <View style={{ width: 44, height: 44, borderRadius: 12, backgroundColor: colors.tint, alignItems: 'center', justifyContent: 'center' }}>
-                <Ionicons name={icon} size={22} color={colors.green3} />
-              </View>
-              <View style={{ flex: 1 }}><Text style={s.h3}>{t}</Text><Text style={s.muted}>{d}</Text></View>
+        <View style={{ flex: 1, marginTop: 10 }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          {PACKS.map(([icon, left, top, size, rot, bg], i) => (
+            <View key={i} style={{ position: 'absolute', left: left as any, top, width: size, height: size, borderRadius: size * 0.3, backgroundColor: bg, alignItems: 'center', justifyContent: 'center', transform: [{ rotate: rot }] }}>
+              <MaterialCommunityIcons name={icon} size={size * 0.5} color={colors.green} />
             </View>
           ))}
         </View>
-        <View style={{ gap: 10 }}>
+      </View>
+
+      <View style={{ backgroundColor: '#fff', borderTopLeftRadius: 32, borderTopRightRadius: 32, padding: 24, paddingBottom: insets.bottom + 24, gap: 14 }}>
+        <Text style={{ fontFamily: font.heavy, fontSize: 34, lineHeight: 38, letterSpacing: -1, color: colors.text }}>Your medicine,{'\n'}from the pharmacy nearest you.</Text>
+        <Text style={[s.body, { color: colors.muted }]}>See who has it in stock, compare prices, then pick it up or get it delivered.</Text>
+        <View style={{ gap: 10, marginTop: 8 }}>
           <Button title="Create an account" onPress={() => router.push('/(auth)/register')} />
           <Button title="I already have an account" variant="secondary" onPress={() => router.push('/(auth)/login')} />
         </View>
       </View>
-    </SafeAreaView>
+    </View>
   );
 }
