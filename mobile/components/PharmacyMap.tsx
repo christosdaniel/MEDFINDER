@@ -1,12 +1,20 @@
 // Native map (iOS/Android) showing pharmacy pins and the patient's location.
+import { Linking, Platform, Pressable, View } from 'react-native';
+import Constants from 'expo-constants';
+import { Ionicons } from '@expo/vector-icons';
 import MapView, { Marker } from 'react-native-maps';
-import { colors } from '../lib/theme';
+import { Text } from './Text';
+import { colors, font } from '../lib/theme';
+
+// Google's map on Android needs an API key in the build; without one, opening the map crashes.
+const nativeMap = Platform.OS !== 'android' || !!(Constants.expoConfig?.extra as any)?.androidMaps;
 
 export type Pin = { id: number; lat: number; lng: number; title: string; subtitle?: string };
 
 export default function PharmacyMap({ pins, me, height = 220, onPressPin }: {
   pins: Pin[]; me?: { lat: number; lng: number } | null; height?: number; onPressPin?: (id: number) => void;
 }) {
+  if (!nativeMap) return <OpenInMaps pins={pins} height={height} />;
   const center = pins[0] || me || { lat: 5.56, lng: -0.2 };
   const pts = [...pins, ...(me ? [me] : [])];
   const latD = pts.length > 1 ? Math.max(...pts.map((p) => p.lat)) - Math.min(...pts.map((p) => p.lat)) : 0;
@@ -27,5 +35,21 @@ export default function PharmacyMap({ pins, me, height = 220, onPressPin }: {
           pinColor={colors.green} onCalloutPress={() => onPressPin?.(p.id)} />
       ))}
     </MapView>
+  );
+}
+
+/** Stand-in for the map on Android builds without a Maps key: opens the Google Maps app. */
+function OpenInMaps({ pins, height }: { pins: Pin[]; height: number }) {
+  const one = pins.length === 1 ? pins[0] : null;
+  const open = () => Linking.openURL(one
+    ? `https://www.google.com/maps/search/?api=1&query=${one.lat},${one.lng}`
+    : 'https://www.google.com/maps/search/?api=1&query=pharmacy');
+  return (
+    <Pressable onPress={open} accessibilityRole="button" style={{ height: Math.min(height, 160), borderRadius: 20, backgroundColor: colors.tint, alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+      <View style={{ width: 52, height: 52, borderRadius: 26, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' }}>
+        <Ionicons name="map-outline" size={26} color={colors.accent} />
+      </View>
+      <Text style={{ fontFamily: font.bold, color: colors.accent }}>{one ? `Open ${one.title} in Google Maps` : 'Open pharmacies in Google Maps'}</Text>
+    </Pressable>
   );
 }

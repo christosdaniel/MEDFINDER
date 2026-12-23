@@ -1,0 +1,84 @@
+# Builds the patient app as an Android APK and publishes it on the "android-latest"
+# release, so it can be downloaded straight onto a phone:
+#   https://github.com/<owner>/<repo>/releases/tag/android-latest
+# Runs when the mobile app changes, or by hand: Actions → Build Android APK → Run workflow.
+#
+# Optional settings (Settings → Secrets and variables → Actions):
+#   Variable MEDFINDER_API_URL   the live API, e.g. https://medfinder-api-l80t.onrender.com/api
+#   Secret   GOOGLE_MAPS_ANDROID_KEY   turns on the built-in map (otherwise "Open in Google Maps")
+name: Build Android APK
+
+on:
+  push:
+    branches: [main, 'claude/**']
+    paths: ['mobile/**', '.github/workflows/android-apk.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write   # to publish the APK on a release
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: mobile
+    env:
+      EXPO_PUBLIC_API_URL: ${{ vars.MEDFINDER_API_URL || 'https://medfinder-api-l80t.onrender.com/api' }}
+      GOOGLE_MAPS_ANDROID_KEY: ${{ secrets.GOOGLE_MAPS_ANDROID_KEY }}
+      EXPO_NO_TELEMETRY: 1
+      CI: 1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Install
+        run: npm ci
+
+      - name: Type check
+        run: npx tsc --noEmit
+
+      - name: Generate the Android project
+        run: npx expo prebuild --platform android --no-install
+
+      # Release build, signed with the template's standard key so new versions install over old ones.
+      # Phones only (arm), which halves the build time.
+      - name: Build APK
+        working-directory: mobile/android
+        run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=armeabi-v7a,arm64-v8a
+
+      - name: Name the file
+        run: |
+          mkdir -p ../out
+          cp android/app/build/outputs/apk/release/app-release.apk ../out/MedFinder.apk
+          ls -lh ../out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MedFinder-apk
+          path: out/MedFinder.apk
+
+      - name: Publish on the android-latest release
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete android-latest --yes --cleanup-tag || true
+          gh release create android-latest out/MedFinder.apk \
+            --target "${{ github.sha }}" --prerelease \
+            --title "MedFinder for Android (latest build)" \
+            --notes "Patient app for Android, built from ${{ github.ref_name }} at ${GITHUB_SHA::7}. Download MedFinder.apk on your phone, open it, and allow installing from this source when asked. Connects to ${EXPO_PUBLIC_API_URL}."
