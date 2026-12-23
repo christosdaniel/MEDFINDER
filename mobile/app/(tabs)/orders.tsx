@@ -38,8 +38,8 @@ export default function Orders() {
             </View>
             <Text style={s.muted} numberOfLines={2}>{item.items.map((i) => `${i.name} ${i.strength} ×${i.quantity}`).join(', ')}</Text>
             <View style={s.rowBetween}>
-              <View style={s.row}><Ionicons name={item.method === 'delivery' ? 'bicycle-outline' : 'storefront-outline'} size={16} color={colors.muted} /><Text style={s.muted}>{item.method === 'delivery' ? 'Delivery' : 'Pickup'} · {item.code} · {timeAgo(item.createdAt)}</Text></View>
-              <Text style={{ fontWeight: '800', color: colors.green }}>{money(item.total)}</Text>
+              <View style={[s.row, { flex: 1 }]}><Ionicons name={item.method === 'delivery' ? 'bicycle-outline' : 'storefront-outline'} size={16} color={colors.muted} /><Text style={[s.muted, { flex: 1 }]} numberOfLines={1}>{item.method === 'delivery' ? 'Delivery' : 'Pickup'} · {item.code} · {timeAgo(item.createdAt)}</Text></View>
+              <Text style={{ fontWeight: '800', color: colors.green, flexShrink: 0 }}>{money(item.total)}</Text>
             </View>
           </Card>
         )}
