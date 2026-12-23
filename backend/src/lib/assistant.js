@@ -1,23 +1,49 @@
 // MedFinder Health Assistant: a chat where patients ask about medicines and symptoms.
-// Claude answers in plain language and uses two tools that read MedFinder's own
+// The AI answers in plain language and uses two tools that read MedFinder's own
 // database (live stock, prices, pharmacies), so it only recommends pharmacies that
-// actually have the medicine. Needs ANTHROPIC_API_KEY on the server.
+// actually have the medicine.
+//
+// Two AI providers, chosen by which key the server has (ASSISTANT_PROVIDER forces one):
+// - Claude (Anthropic): ANTHROPIC_API_KEY, model ASSISTANT_MODEL (default claude-opus-5-6)
+// - Gemini (Google):    GEMINI_API_KEY, model GEMINI_MODEL (default gemini-3.8-flash).
+//   Handy for testing on Google's free tier. Free-tier prompts may be used by Google to
+//   improve its products, so test with made-up details, not real patients' health data.
 import Anthropic from '@anthropic-ai/sdk';
+import { GoogleGenAI } from '@google/genai';
 import { db } from '../db.js';
 import { distanceKm } from './http.js';
 import { VISIBLE, stockLabel } from '../routes/public.js';
 
 export const MODEL = process.env.ASSISTANT_MODEL || 'claude-opus-5-6';
+export const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
 const MAX_TOOL_ROUNDS = 6;
 
-let client = null;
-/** Lazily created so the API starts without a key; tests swap in a fake. */
-export function getClient() {
-  if (!client && process.env.ANTHROPIC_API_KEY) client = new Anthropic();
-  return client;
+/** Which provider to use: forced by ASSISTANT_PROVIDER, else Claude if its key is set, else Gemini. */
+export function provider() {
+  const forced = String(process.env.ASSISTANT_PROVIDER || '').toLowerCase();
+  if (forced === 'claude' || forced === 'gemini') return forced;
+  if (process.env.ANTHROPIC_API_KEY) return 'claude';
+  if (process.env.GEMINI_API_KEY) return 'gemini';
+  return null;
 }
-export function setClient(c) { client = c; }
-export const assistantConfigured = () => !!getClient();
+/** True when the server has a key for the chosen provider (used to show or hide the assistant). */
+export const assistantConfigured = () =>
+  (provider() === 'claude' && (!!claude || !!process.env.ANTHROPIC_API_KEY)) ||
+  (provider() === 'gemini' && (!!gemini || !!process.env.GEMINI_API_KEY));
+
+let claude = null;
+let gemini = null;
+/** Clients are created lazily so the API starts without keys; tests swap in fakes. */
+export function getClient() {
+  if (!claude && process.env.ANTHROPIC_API_KEY) claude = new Anthropic();
+  return claude;
+}
+export function setClient(c) { claude = c; }
+function getGemini() {
+  if (!gemini && process.env.GEMINI_API_KEY) gemini = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+  return gemini;
+}
+export function setGeminiClient(c) { gemini = c; }
 
 // Kept identical on every request so it is served from the prompt cache.
 const SYSTEM = `You are the MedFinder Health Assistant, inside the MedFinder Ghana app. Patients use MedFinder to find medicines in stock at pharmacies near them and order for pickup or delivery.
@@ -140,17 +166,31 @@ async function runTool(name, input, here) {
  * Returns { reply, cards } where cards are medicines/pharmacies the assistant looked up, for the app to show.
  */
 export async function chat({ history, patient, here }) {
-  const c = getClient();
-  if (!c) throw Object.assign(new Error('The health assistant is not set up yet.'), { status: 503 });
-
   // Context about the patient goes in the first user turn, not the system prompt, so the cache stays warm.
   const ctx = `[About the patient: first name ${patient.firstName}${patient.age ? `, age ${patient.age}` : ''}; ` +
     `location ${here ? 'known, so distances are available' : 'unknown, so no distances'}. Today is ${new Date().toISOString().slice(0, 10)}.]`;
-  const messages = history.map((m, i) => ({
+  const turns = history.map((m, i) => ({
     role: m.role,
     content: i === 0 && m.role === 'user' ? `${ctx}\n\n${m.content}` : m.content,
   }));
+  const which = provider();
+  if (which === 'gemini' && getGemini()) return chatGemini(turns, here);
+  if (which === 'claude' && getClient()) return chatClaude(turns, here);
+  throw Object.assign(new Error('The health assistant is not set up yet.'), { status: 503 });
+}
 
+const REFUSED = "Sorry, I can't help with that one. For anything urgent, call 112 or go to the nearest hospital; for medicine questions, a pharmacist can help.";
+const TOO_LONG = 'Sorry, that took too long to look up. Please try asking in a different way.';
+
+/** Run one tool call and remember the cards it found. */
+async function useTool(name, input, here, cards) {
+  const { result, cards: found, isError } = await runTool(name, input, here);
+  for (const card of found) cards.set(`${card.type}:${card.id}`, card);
+  return { result, isError };
+}
+
+async function chatClaude(messages, here) {
+  const c = getClient();
   const cards = new Map();
   for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
     const response = await c.beta.messages.create({
@@ -170,8 +210,7 @@ export async function chat({ history, patient, here }) {
       const calls = response.content.filter((b) => b.type === 'tool_use');
       const results = await Promise.all(calls.map(async (call) => {
         try {
-          const { result, cards: found, isError } = await runTool(call.name, call.input, here);
-          for (const card of found) cards.set(`${card.type}:${card.id}`, card);
+          const { result, isError } = await useTool(call.name, call.input, here, cards);
           return { type: 'tool_result', tool_use_id: call.id, content: JSON.stringify(result), ...(isError ? { is_error: true } : {}) };
         } catch (e) {
           return { type: 'tool_result', tool_use_id: call.id, content: `Lookup failed: ${e.message}`, is_error: true };
@@ -182,10 +221,46 @@ export async function chat({ history, patient, here }) {
     }
 
     const text = response.content.filter((b) => b.type === 'text').map((b) => b.text).join('\n').trim();
-    if (response.stop_reason === 'refusal' || !text) {
-      return { reply: "Sorry, I can't help with that one. For anything urgent, call 112 or go to the nearest hospital; for medicine questions, a pharmacist can help.", cards: [] };
-    }
+    if (response.stop_reason === 'refusal' || !text) return { reply: REFUSED, cards: [] };
     return { reply: text, cards: [...cards.values()].slice(0, 8) };
   }
-  return { reply: 'Sorry, that took too long to look up. Please try asking in a different way.', cards: [...cards.values()].slice(0, 8) };
+  return { reply: TOO_LONG, cards: [...cards.values()].slice(0, 8) };
+}
+
+// Gemini takes the same tools as function declarations (JSON Schema, without Claude's `strict`).
+const GEMINI_TOOLS = [{
+  functionDeclarations: TOOLS.map((t) => ({ name: t.name, description: t.description, parametersJsonSchema: t.input_schema })),
+}];
+
+async function chatGemini(turns, here) {
+  const ai = getGemini();
+  const contents = turns.map((m) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] }));
+  const cards = new Map();
+  for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
+    const response = await ai.models.generateContent({
+      model: GEMINI_MODEL,
+      contents,
+      config: { systemInstruction: SYSTEM, tools: GEMINI_TOOLS },
+    });
+    const calls = response.functionCalls || [];
+    if (calls.length && round < MAX_TOOL_ROUNDS) {
+      // Send the model's turn back exactly as it came (it can carry signatures Gemini needs).
+      const modelTurn = response.candidates?.[0]?.content || { role: 'model', parts: calls.map((fc) => ({ functionCall: fc })) };
+      contents.push(modelTurn);
+      const parts = await Promise.all(calls.map(async (fc) => {
+        let output;
+        try {
+          const { result, isError } = await useTool(fc.name, fc.args || {}, here, cards);
+          output = isError ? { error: result.error } : { output: result };
+        } catch (e) { output = { error: `Lookup failed: ${e.message}` }; }
+        return { functionResponse: { id: fc.id, name: fc.name, response: output } };
+      }));
+      contents.push({ role: 'user', parts }); // all results in one turn
+      continue;
+    }
+    const text = (response.text || '').trim();
+    if (!text) return { reply: REFUSED, cards: [] };
+    return { reply: text, cards: [...cards.values()].slice(0, 8) };
+  }
+  return { reply: TOO_LONG, cards: [...cards.values()].slice(0, 8) };
 }

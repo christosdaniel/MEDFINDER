@@ -599,3 +599,38 @@ test('health assistant: looks up real stock with tools and returns medicine card
   assistant.setClient(null);
   delete process.env.ANTHROPIC_API_KEY;
 });
+
+test('health assistant also works with Gemini (for testing on the free tier)', async () => {
+  const assistant = await import('../src/lib/assistant.js');
+  delete process.env.ANTHROPIC_API_KEY;
+  assistant.setClient(null);
+  process.env.GEMINI_API_KEY = 'test';
+  assert.equal(assistant.provider(), 'gemini');
+  const cfg = await call('GET', '/config?app=patient');
+  assert.equal(cfg.features.health_assistant, true);
+
+  const seen = [];
+  assistant.setGeminiClient({ models: { generateContent: async (req) => {
+    seen.push({ ...req, contents: [...req.contents] });
+    const last = req.contents[req.contents.length - 1];
+    if (last.parts[0].text) {
+      const fc = { id: 'fc1', name: 'search_medicine_stock', args: { query: 'paracetamol' } };
+      return { functionCalls: [fc], candidates: [{ content: { role: 'model', parts: [{ functionCall: fc, thoughtSignature: 'sig' }] } }] };
+    }
+    const out = last.parts[0].functionResponse.response.output;
+    const p = out.medicines[0].inStockAt[0];
+    return { functionCalls: undefined, text: `Try ${p.name}, GH₵ ${p.priceGhs}.` };
+  } } });
+
+  const r = await call('POST', '/patient/assistant/chat', { token: S.pt, body: { lat: 5.55, lng: -0.18, messages: [{ role: 'user', content: 'Where is paracetamol?' }] } });
+  assert.equal(r.status, 200, r.error);
+  assert.match(r.reply, /Test Pharmacy/);
+  assert.ok(r.cards.some((c) => c.type === 'medicine'));
+  assert.equal(seen[0].config.tools[0].functionDeclarations.length, 2);
+  assert.match(seen[0].config.systemInstruction, /MedFinder Health Assistant/);
+  assert.equal(seen[1].contents[1].parts[0].thoughtSignature, 'sig', "the model's turn goes back unchanged");
+  assert.equal(seen[1].contents[2].parts[0].functionResponse.id, 'fc1');
+
+  assistant.setGeminiClient(null);
+  delete process.env.GEMINI_API_KEY;
+});

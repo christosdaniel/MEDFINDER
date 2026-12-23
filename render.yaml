@@ -26,10 +26,14 @@ services:
       # Supabase → Project Settings → Database → Connect → Session pooler.
       - key: DATABASE_URL
         sync: false            # you paste this in the Render dashboard
-      # Claude API key for the patient app's Health Assistant (console.anthropic.com → API keys).
-      # Without it the assistant stays hidden in the app.
+      # AI key for the patient app's Health Assistant. Set ONE of these (Claude wins if both):
+      #   ANTHROPIC_API_KEY  Claude (console.anthropic.com → API keys)
+      #   GEMINI_API_KEY     Google Gemini, free tier for testing (aistudio.google.com → Get API key)
+      # Without a key the assistant stays hidden in the app.
       - key: ANTHROPIC_API_KEY
         sync: false            # you paste this in the Render dashboard
+      - key: GEMINI_API_KEY
+        sync: false
       # No demo data in production.
       - key: SEED_DEMO
         value: "false"
