@@ -350,6 +350,7 @@ test('automatic medicine photos from Wikimedia Commons (fake network)', async ()
         3: info('Cetirizine 10mg tablets.jpg', 'CC BY-SA 4.0', { index: 3 }),
         4: info('Cetirizine box.jpg', 'All rights reserved', { index: 4 }),
         5: info('Bottle of Doxycycline.jpg', 'CC BY 2.0', { index: 5, description: 'pills' }),
+        6: info('Cetirizine advertising billboard at bus stop.jpg', 'CC0', { index: 6, description: 'Cetirizine 10mg tablets advert' }),
       } } }), { status: 200, headers: { 'Content-Type': 'application/json' } });
     }
     if (String(url).startsWith('https://thumb.wikimedia.org/')) return new Response(jpg, { status: 200 });
@@ -461,4 +462,33 @@ test('every main screen loads on Postgres (dashboards, stats, subscription, admi
   const audit = await check('GET', '/admin/audit', S.admin);
   assert.ok(audit.entries[0].createdAt);
   await check('GET', '/admin/notifications', S.admin);
+});
+
+test('automatic photos only use a pack photo, never adverts or street scenes', async () => {
+  const { scoreCandidate } = await import('../src/lib/photoLookup.js');
+  const base = { mime: 'image/jpeg', width: 800, thumbUrl: 'https://upload.wikimedia.org/x.jpg', license: 'CC0', description: '' };
+  const para = { name: 'Paracetamol', strength: '500mg', form: 'Tablets' };
+  const advert = { ...base, title: 'Panadol advertising column at Luas stop.jpg', description: 'Panadol soluble tablets' };
+  assert.equal(scoreCandidate(advert, para), -1);
+  const vague = { ...base, title: 'Panadol.jpg', description: 'Panadol Lemon soluble tablets on a pillar' };
+  assert.ok(scoreCandidate(vague, para) > 0); // may be suggested to a person...
+  assert.equal(vague.confident, false); // ...but never attached automatically
+  const pack = { ...base, title: 'Paracetamol 500mg tablets blister.jpg' };
+  scoreCandidate(pack, para);
+  assert.equal(pack.confident, true);
+});
+
+test('admin can remove a wrong catalogue photo', async () => {
+  const { token } = await call('POST', '/admin/auth/login', { body: { email: 'admin@test.gh', password: 'Admin@12345' } });
+  const { medicines } = await call('GET', '/admin/medicines', { token });
+  const id = medicines[0].id;
+  const png = await (await import('sharp')).default({ create: { width: 40, height: 40, channels: 3, background: '#22aa66' } }).png().toBuffer();
+  const form = new FormData();
+  form.append('image', new Blob([png], { type: 'image/png' }), 'p.png');
+  const up = await call('POST', `/admin/medicines/${id}/image`, { token, form });
+  assert.equal(up.status, 200, up.error);
+  const del = await call('DELETE', `/admin/medicines/${id}/image`, { token });
+  assert.equal(del.status, 200, del.error);
+  const med = await call('GET', `/medicines/${id}/pharmacies`);
+  assert.equal(med.medicine.imageId, null);
 });

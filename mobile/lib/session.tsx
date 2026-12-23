@@ -1,9 +1,11 @@
 // App-wide state: signed-in patient (remembered across launches), location,
 // remote config from the admin (feature switches, announcements) and the cart.
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import * as Location from 'expo-location';
 import { api, auth, type Patient, type PharmacySummary } from './api';
 import { getItem, setItem } from './storage';
+
+const CART_KEY = 'mf_cart';
 
 export type CartItem = { medicineId: number; name: string; strength: string; price: number; quantity: number; imageId?: number | null };
 export type Cart = { pharmacy: PharmacySummary; items: CartItem[] } | null;
@@ -42,6 +44,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [announcements, setAnnouncements] = useState<Ctx['announcements']>([]);
   const [supportPhone, setSupportPhone] = useState<string | null>(null);
   const [cart, setCart] = useState<Cart>(null);
+  const cartLoaded = useRef(false);
 
   const refreshLocation = useCallback(async () => {
     try {
@@ -59,6 +62,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     auth.onUnauthorized(() => setPatient(null));
     (async () => {
       setLastPhone(await getItem('mf_last_phone'));
+      // Keep the cart if the app is closed or the web page is refreshed.
+      try { const saved = await getItem(CART_KEY); if (saved) setCart(JSON.parse(saved)); } catch { /* ignore */ }
+      cartLoaded.current = true;
       api.get('/config?app=patient').then((c) => {
         setFeatures(c.features); setAnnouncements(c.announcements); setSupportPhone(c.settings?.supportPhone ?? null);
       }).catch(() => {});
@@ -105,6 +111,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     const items = qty <= 0 ? c.items.filter((i) => i.medicineId !== medicineId) : c.items.map((i) => (i.medicineId === medicineId ? { ...i, quantity: Math.min(100, qty) } : i));
     return items.length ? { ...c, items } : null;
   });
+
+  useEffect(() => { if (cartLoaded.current) setItem(CART_KEY, cart ? JSON.stringify({ ...cart, pharmacy: { ...cart.pharmacy, bio: null } }) : null).catch(() => {}); }, [cart]);
 
   const q = `lat=${coords.lat}&lng=${coords.lng}`;
   const value = useMemo<Ctx>(() => ({

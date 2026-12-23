@@ -5,7 +5,7 @@ import { useRouter } from 'expo-router';
 import { Button, ErrorBox, Header, Input, s } from '../../components/ui';
 import { api } from '../../lib/api';
 import { useSession } from '../../lib/session';
-import { colors } from '../../lib/theme';
+import { colors, font } from '../../lib/theme';
 
 export default function Login() {
   const router = useRouter();
@@ -44,11 +44,11 @@ export default function Login() {
           <Input label="Phone number" icon="call-outline" value={phone} onChangeText={setPhone} keyboardType="phone-pad" placeholder="024 123 4567" autoComplete="tel" textContentType="telephoneNumber" />
           <Input label="Password" icon="lock-closed-outline" value={password} onChangeText={setPassword} secureTextEntry placeholder="Your password" autoComplete="password" textContentType="password" onSubmitEditing={submit} />
           <Pressable onPress={() => router.push({ pathname: '/(auth)/forgot', params: { phone } })}>
-            <Text style={{ color: colors.green3, fontWeight: '600', textAlign: 'right' }}>Forgot password?</Text>
+            <Text style={{ color: colors.green3, fontFamily: font.semibold, textAlign: 'right' }}>Forgot password?</Text>
           </Pressable>
           <Button title="Log in" onPress={submit} loading={busy} disabled={!phone || !password} />
           <Pressable onPress={() => router.replace('/(auth)/register')}>
-            <Text style={[s.muted, { textAlign: 'center' }]}>New here? <Text style={{ color: colors.green3, fontWeight: '700' }}>Create an account</Text></Text>
+            <Text style={[s.muted, { textAlign: 'center' }]}>New here? <Text style={{ color: colors.green3, fontFamily: font.bold }}>Create an account</Text></Text>
           </Pressable>
         </ScrollView>
       </KeyboardAvoidingView>

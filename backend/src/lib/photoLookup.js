@@ -75,7 +75,7 @@ async function searchCommons(query, limit = 12) {
 
 // ---------- deciding whether a picture is a good match ----------
 const SYNONYMS = { paracetamol: ['acetaminophen', 'panadol'], acetaminophen: ['paracetamol'], ors: ['oral rehydration'], 'vitamin c': ['ascorbic acid'] };
-const REJECT = /\b(structure|formula|molecule|molecular|skeletal|3d|ball[- ]and[- ]stick|space[- ]?filling|model|chemical|synthesis|chart|graph|diagram|map|logo|crystal|spectrum|mechanism|pathway|plant|flower|tree|leaf|leaves|herb|patent|poster|advert|statue|portrait|bioart|illustration|icon|clipart|cartoon|drawing|vector|infographic)\b/i;
+const REJECT = /\b(structure|formula|molecule|molecular|skeletal|3d|ball[- ]and[- ]stick|space[- ]?filling|model|chemical|synthesis|chart|graph|diagram|map|logo|crystal|spectrum|mechanism|pathway|plant|flower|tree|leaf|leaves|herb|patent|poster|advert|statue|portrait|bioart|illustration|icon|clipart|cartoon|drawing|vector|infographic|advert|adverts|advertisement|advertising|billboard|hoarding|signage|sign|street|road|tram|luas|bus|truck|lorry|van|car|vehicle|station|stop|shop|shopfront|storefront|store|kiosk|building|column|pillar|factory|headquarters|office|protest|crowd)\b/i;
 const PACK_WORDS = /\b(tablets?|capsules?|caps|pills?|pack|packet|box|blister|bottle|sachets?|syrup|suspension|inhaler|vial|ampoules?|medicine|drug|medication|pharmacy|m[ée]dicaments?|comprim[ée]s?|g[ée]lules?|bo[iî]te|antimalarial|antibiotics?)\b/i;
 const LICENSE_OK = /^(cc0|public domain|pd\b|pd-|cc by(-sa)?\b|cc-by(-sa)?\b|attribution)/i;
 const norm = (s) => String(s || '').toLowerCase().replace(/[_\-]+/g, ' ').replace(/\.(jpe?g|png|webp|tiff?)$/i, '').replace(/\s+/g, ' ');
@@ -110,9 +110,14 @@ export function scoreCandidate(c, med) {
   const strength = norm(med.strength).replace(/\s/g, '');
   if (strength && text.replace(/\s/g, '').includes(strength)) score += 3;
   if (med.form && text.includes(norm(med.form).replace(/s$/, ''))) score += 2;
-  if (PACK_WORDS.test(text)) score += 2;
+  const packInTitle = PACK_WORDS.test(title);
+  if (packInTitle) score += 3; else if (PACK_WORDS.test(text)) score += 1;
   if (c.mime === 'image/jpeg') score += 1;
   if (/^cc0|public domain/i.test(c.license)) score += 0.5;
+  // Automatic filling needs the photo's own title to show it's this medicine's pack:
+  // the name plus a pack word ("tablets", "blister", "box"...) or the strength.
+  const strengthInTitle = !!strength && title.replace(/\s/g, '').includes(strength);
+  c.confident = inTitle && (packInTitle || strengthInTitle);
   return score;
 }
 
@@ -196,9 +201,9 @@ async function runQueue() {
 export async function autoFill(medicineId) {
   const med = (await db.get('SELECT * FROM medicines WHERE id = ?', medicineId));
   if (!med || med.image_id) return false;
-  const [best] = await suggestPhotos(med, 3);
+  const best = (await suggestPhotos(med, 6)).find((c) => c.confident);
   (await db.run(`UPDATE medicines SET photo_checked_at = now() WHERE id = ?`, med.id));
-  if (!best || best.score < AUTO_MIN_SCORE) return false;
+  if (!best || best.score < AUTO_MIN_SCORE || !best.confident) return false;
   const imageId = await importPhoto(best, 'medicine', med.id);
   // Only attach if nobody uploaded a picture in the meantime.
   const out = (await db.run('UPDATE medicines SET image_id = ? WHERE id = ? AND image_id IS NULL', imageId, med.id));

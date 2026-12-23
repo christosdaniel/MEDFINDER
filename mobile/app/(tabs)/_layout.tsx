@@ -1,25 +1,27 @@
 import { Redirect, Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSession } from '../../lib/session';
-import { colors } from '../../lib/theme';
+import { colors, font } from '../../lib/theme';
 
 export default function TabsLayout() {
   const { patient, ready } = useSession();
   if (ready && !patient) return <Redirect href="/(auth)/welcome" />;
-  const icon = (name: keyof typeof Ionicons.glyphMap) => ({ color, size }: { color: unknown; size: number }) => <Ionicons name={name} color={color as string} size={size} />;
+  // Filled icon when the tab is selected, outline otherwise.
+  const icon = (name: string) => ({ color, focused }: { color: unknown; focused: boolean }) =>
+    <Ionicons name={(focused ? name : `${name}-outline`) as keyof typeof Ionicons.glyphMap} color={color as string} size={24} />;
   return (
     <Tabs screenOptions={{
       headerShown: false,
       tabBarActiveTintColor: colors.green,
       tabBarInactiveTintColor: '#8a9a91',
-      tabBarStyle: { borderTopColor: colors.line, height: 64, paddingTop: 6, paddingBottom: 8 },
-      tabBarLabelStyle: { fontSize: 11, lineHeight: 14, fontWeight: '600' },
+      tabBarStyle: { borderTopWidth: 0, height: 68, paddingTop: 8, paddingBottom: 10, backgroundColor: '#fff', shadowColor: '#0b4a2e', shadowOpacity: 0.08, shadowRadius: 16, shadowOffset: { width: 0, height: -4 }, elevation: 8 },
+      tabBarLabelStyle: { fontSize: 11, lineHeight: 14, fontFamily: font.bold },
     }}>
-      <Tabs.Screen name="index" options={{ title: 'Home', tabBarIcon: icon('home-outline') }} />
+      <Tabs.Screen name="index" options={{ title: 'Home', tabBarIcon: icon('home') }} />
       <Tabs.Screen name="search" options={{ title: 'Search', tabBarIcon: icon('search') }} />
-      <Tabs.Screen name="pharmacies" options={{ title: 'Pharmacies', tabBarIcon: icon('location-outline') }} />
-      <Tabs.Screen name="orders" options={{ title: 'Orders', tabBarIcon: icon('bag-handle-outline') }} />
-      <Tabs.Screen name="profile" options={{ title: 'Profile', tabBarIcon: icon('person-outline') }} />
+      <Tabs.Screen name="pharmacies" options={{ title: 'Pharmacies', tabBarIcon: icon('storefront') }} />
+      <Tabs.Screen name="orders" options={{ title: 'Orders', tabBarIcon: icon('receipt') }} />
+      <Tabs.Screen name="profile" options={{ title: 'Profile', tabBarIcon: icon('person') }} />
     </Tabs>
   );
 }

@@ -5,7 +5,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Button, ErrorBox, Header, s } from '../../components/ui';
 import { api } from '../../lib/api';
 import { useSession } from '../../lib/session';
-import { colors } from '../../lib/theme';
+import { colors, font } from '../../lib/theme';
 
 export default function Verify() {
   const { phone, devOtp } = useLocalSearchParams<{ phone: string; devOtp?: string }>();
@@ -44,7 +44,7 @@ export default function Verify() {
         <Pressable onPress={() => input.current?.focus()} style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
           {Array.from({ length: 6 }).map((_, i) => (
             <View key={i} style={{ width: 48, height: 58, borderRadius: 12, borderWidth: 1.5, borderColor: code.length === i ? colors.green2 : colors.line, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.tint2 }}>
-              <Text style={{ fontSize: 24, fontWeight: '700', color: colors.text }}>{code[i] || ''}</Text>
+              <Text style={{ fontSize: 24, fontFamily: font.bold, color: colors.text }}>{code[i] || ''}</Text>
             </View>
           ))}
         </Pressable>
@@ -61,12 +61,12 @@ export default function Verify() {
         />
         {!!hint && (
           <View style={{ backgroundColor: colors.amber, padding: 10, borderRadius: 10 }}>
-            <Text style={{ color: colors.amberText, fontSize: 13 }}>Development mode: your code is <Text style={{ fontWeight: '800' }}>{hint}</Text></Text>
+            <Text style={{ color: colors.amberText, fontSize: 13 }}>Development mode: your code is <Text style={{ fontFamily: font.heavy }}>{hint}</Text></Text>
           </View>
         )}
         <Button title="Verify" onPress={() => submit()} loading={busy} disabled={code.length !== 6} />
         <Pressable onPress={resend} disabled={wait > 0}>
-          <Text style={[s.muted, { textAlign: 'center' }]}>{wait > 0 ? `Resend code in ${wait}s` : <Text style={{ color: colors.green3, fontWeight: '700' }}>Resend code</Text>}</Text>
+          <Text style={[s.muted, { textAlign: 'center' }]}>{wait > 0 ? `Resend code in ${wait}s` : <Text style={{ color: colors.green3, fontFamily: font.bold }}>Resend code</Text>}</Text>
         </Pressable>
       </View>
     </SafeAreaView>

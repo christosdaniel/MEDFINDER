@@ -18,9 +18,17 @@ export const API_URL: string =
 const TOKEN_KEY = 'mf_patient_token';
 let token: string | null = null;
 let onUnauthorized: () => void = () => {};
+// Requests wait until the saved login has been read from the phone, so a
+// screen opened directly (link, refresh, notification) doesn't ask the server
+// before we know who is signed in.
+let markLoaded: () => void = () => {};
+const loaded = new Promise<void>((resolve) => { markLoaded = resolve; });
 
 export const auth = {
-  async load() { token = await getItem(TOKEN_KEY); return token; },
+  async load() {
+    try { token = await getItem(TOKEN_KEY); } finally { markLoaded(); }
+    return token;
+  },
   async set(t: string | null) { token = t; await setItem(TOKEN_KEY, t); },
   get: () => token,
   onUnauthorized(fn: () => void) { onUnauthorized = fn; },
@@ -31,8 +39,10 @@ export class ApiError extends Error {
 }
 
 async function request<T = any>(method: string, path: string, body?: unknown): Promise<T> {
+  await loaded;
+  const sent = token; // the token this request actually used
   const headers: Record<string, string> = { Accept: 'application/json' };
-  if (token) headers.Authorization = `Bearer ${token}`;
+  if (sent) headers.Authorization = `Bearer ${sent}`;
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   let res: Response;
   try {
@@ -42,7 +52,9 @@ async function request<T = any>(method: string, path: string, body?: unknown): P
   }
   const json = await res.json().catch(() => ({}));
   if (!res.ok) {
-    if (res.status === 401 && token) { await auth.set(null); onUnauthorized(); }
+    // Only sign out if the server rejected the login we sent and it is still the current one
+    // (not when a request went out before login, or after the user signed in again).
+    if (res.status === 401 && sent && sent === token) { await auth.set(null); onUnauthorized(); }
     throw new ApiError(res.status, json.error || 'Something went wrong');
   }
   return json as T;
@@ -56,6 +68,7 @@ async function uploadImage<T = any>(path: string, asset: { uri: string; file?: F
   const fd = new FormData();
   if (asset.file) fd.append('image', asset.file);
   else fd.append('image', { uri: asset.uri, name: asset.fileName || 'photo.jpg', type: asset.mimeType || 'image/jpeg' } as any);
+  await loaded;
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (token) headers.Authorization = `Bearer ${token}`;
   let res: Response;

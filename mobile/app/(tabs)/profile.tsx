@@ -8,7 +8,7 @@ import { ProfilePic, pickPhoto } from '../../components/Photo';
 import { api } from '../../lib/api';
 import { show } from '../../lib/dialog';
 import { useSession } from '../../lib/session';
-import { colors } from '../../lib/theme';
+import { colors, font } from '../../lib/theme';
 
 export default function Profile() {
   const router = useRouter();
@@ -65,7 +65,7 @@ export default function Profile() {
             <Text style={s.h2}>{patient.firstName} {patient.lastName}</Text>
             <Text style={s.muted}>{patient.phone}</Text>
             {patient.email && <Text style={s.muted}>{patient.email}</Text>}
-            <Pressable onPress={changePhoto}><Text style={{ color: colors.green3, fontWeight: '600', marginTop: 4 }}>{patient.avatarImageId ? 'Change photo' : 'Add a profile photo'}</Text></Pressable>
+            <Pressable onPress={changePhoto}><Text style={{ color: colors.green3, fontFamily: font.semibold, marginTop: 4 }}>{patient.avatarImageId ? 'Change photo' : 'Add a profile photo'}</Text></Pressable>
           </View>
         </Card>
         <Card style={{ paddingVertical: 4 }}>
@@ -79,7 +79,7 @@ export default function Profile() {
         </Card>
         <Pressable onPress={confirmSignOut} style={[s.card, s.row, { justifyContent: 'center' }]}>
           <Ionicons name="log-out-outline" size={20} color={colors.red} />
-          <Text style={{ color: colors.red, fontWeight: '700' }}>Sign out</Text>
+          <Text style={{ color: colors.red, fontFamily: font.bold }}>Sign out</Text>
         </Pressable>
         <Text style={[s.muted, { textAlign: 'center', fontSize: 12 }]}>MedFinder Ghana · v1.0.0{'\n'}Find medicine, save time and stay healthy.</Text>
       </ScrollView>
