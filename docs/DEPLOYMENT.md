@@ -18,7 +18,7 @@ All data (accounts, pharmacies, stock, orders, photos) lives in **Supabase Postg
    - `ADMIN_PASSWORD` = the password you want for the admin console
    - `SEED_DEMO` = `false` (no demo data)
 3. **Save, rebuild and deploy**. In **Logs** you should see `Database: PostgreSQL (DATABASE_URL)` and `Created admin account …`.
-4. Open `https://<your-service>.onrender.com/api/health` → `{"ok":true,...}`.
+4. Open `https://<your-service>.onrender.com/api/health`. It must say `"database":"postgres"`. If it says `"embedded"`, `DATABASE_URL` is missing: accounts would be kept in a temporary database and lost whenever the server sleeps or restarts.
 
 The admin account is created once, the first time the API starts on an empty database. Changing `ADMIN_PASSWORD` later does not change it: use *Admin → Settings → Change your password*.
 
@@ -70,6 +70,17 @@ Upload `pharmacy-web/dist` and `admin-web/dist` to any static host (Netlify, Ver
 
 ## 3. Mobile app
 
+### Android APK (built automatically)
+The workflow `.github/workflows/android-apk.yml` builds the patient app as an APK on GitHub's servers whenever `mobile/` changes, and publishes it at
+https://github.com/christosdaniel/MEDFINDER/releases/tag/android-latest
+
+Download **MedFinder.apk** on an Android phone, open it, and allow installing apps from your browser when asked. New builds install over old ones. To build by hand: **Actions → Build Android APK → Run workflow**.
+
+- It connects to the `MEDFINDER_API_URL` repository variable (default: the Render API).
+- Optional repository secret `GOOGLE_MAPS_ANDROID_KEY` turns on the built-in map. Without it the app shows an "Open in Google Maps" button instead.
+- The APK is for direct installs. For Google Play you need your own signing key and an app bundle (`eas build -p android`).
+
+### Store builds (EAS)
 Set `EXPO_PUBLIC_API_URL=https://api.example.com/api` (in `mobile/.env` or EAS environment variables), then:
 
 ```bash
