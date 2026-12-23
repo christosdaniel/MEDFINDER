@@ -1,7 +1,8 @@
 // Profile pictures (patients, pharmacies), full-screen photo viewer, and the
 // photo picker (gallery or camera).
 import { useState } from 'react';
-import { Image, Modal, Platform, Pressable, Text, View } from 'react-native';
+import { Image, Modal, Platform, Pressable, View } from 'react-native';
+import { Text } from './Text';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { imageUrl } from '../lib/api';
@@ -13,10 +14,10 @@ export function ProfilePic({ imageId, label, size = 44, round = true, icon }: { 
   const [failed, setFailed] = useState(false);
   const uri = imageUrl(imageId);
   const r = round ? size / 2 : size * 0.28;
-  if (uri && !failed) return <Image source={{ uri }} onError={() => setFailed(true)} style={{ width: size, height: size, borderRadius: r, backgroundColor: '#fff', borderWidth: 1, borderColor: colors.line }} accessibilityLabel={label} />;
+  if (uri && !failed) return <Image source={{ uri }} onError={() => setFailed(true)} style={{ width: size, height: size, borderRadius: r, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line }} accessibilityLabel={label} />;
   return (
     <View style={{ width: size, height: size, borderRadius: r, backgroundColor: colors.tint, alignItems: 'center', justifyContent: 'center' }}>
-      {icon ? <Ionicons name={icon} size={size * 0.48} color={colors.green3} /> : <Text style={{ color: colors.green, fontFamily: font.bold, fontSize: size * 0.4 }}>{(label || '?')[0].toUpperCase()}</Text>}
+      {icon ? <Ionicons name={icon} size={size * 0.48} color={colors.green3} /> : <Text style={{ color: colors.accent, fontFamily: font.bold, fontSize: size * 0.4 }}>{(label || '?')[0].toUpperCase()}</Text>}
     </View>
   );
 }

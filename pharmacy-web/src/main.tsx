@@ -5,6 +5,10 @@ import { BrowserRouter, HashRouter, Navigate, Route, Routes } from 'react-router
 // GitHub Pages can't serve index.html for deep links, so static builds use #/ URLs.
 const Router = import.meta.env.VITE_ROUTER === 'hash' ? HashRouter : BrowserRouter;
 import { Spinner, ToastProvider } from '@medfinder/web-shared';
+import './theme.css';
+import { applyAppearance, cachedAppearance } from './appearance';
+
+applyAppearance(cachedAppearance());
 import { AuthProvider, useAuth } from './auth';
 import Layout from './Layout';
 import AuthPage from './pages/Auth';

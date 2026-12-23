@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Badge, Button, Empty, Field, Icon, Modal, Spinner, fmtDate, money, useLoad, useToast } from '@medfinder/web-shared';
+import { Badge, Button, Empty, Field, Icon, Modal, Spinner, fmtDate, money, useLoad, useToast, parseDate } from '@medfinder/web-shared';
 import { api } from '../api';
 import { useAuth } from '../auth';
 
@@ -7,7 +7,7 @@ export default function Subscription() {
   const { data, loading, reload } = useLoad(() => api.get('/pharmacy/subscription'));
   const [paying, setPaying] = useState(false);
   if (loading && !data) return <Spinner />;
-  const days = data.expiresAt ? Math.ceil((new Date(data.expiresAt.replace(' ', 'T') + 'Z').getTime() - Date.now()) / 86400000) : 0;
+  const days = data.expiresAt ? Math.ceil((parseDate(data.expiresAt)!.getTime() - Date.now()) / 86400000) : 0;
   return (
     <>
       <div className="grid-2">

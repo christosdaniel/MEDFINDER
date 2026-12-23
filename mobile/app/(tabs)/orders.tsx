@@ -1,5 +1,6 @@
 import { useCallback } from 'react';
-import { FlatList, Text, View } from 'react-native';
+import { FlatList, View } from 'react-native';
+import { Text } from '../../components/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useRouter } from 'expo-router';
@@ -39,7 +40,7 @@ export default function Orders() {
             <Text style={s.muted} numberOfLines={2}>{item.items.map((i) => `${i.name} ${i.strength} ×${i.quantity}`).join(', ')}</Text>
             <View style={s.rowBetween}>
               <View style={[s.row, { flex: 1 }]}><Ionicons name={item.method === 'delivery' ? 'bicycle-outline' : 'storefront-outline'} size={16} color={colors.muted} /><Text style={[s.muted, { flex: 1 }]} numberOfLines={1}>{item.method === 'delivery' ? 'Delivery' : 'Pickup'} · {item.code} · {timeAgo(item.createdAt)}</Text></View>
-              <Text style={{ fontFamily: font.heavy, color: colors.green, flexShrink: 0 }}>{money(item.total)}</Text>
+              <Text style={{ fontFamily: font.heavy, color: colors.accent, flexShrink: 0 }}>{money(item.total)}</Text>
             </View>
           </Card>
         )}

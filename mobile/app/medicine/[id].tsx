@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
+import { Text } from '../../components/Text';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -10,6 +11,7 @@ import { PhotoViewer, ProfilePic } from '../../components/Photo';
 import PharmacyMap from '../../components/PharmacyMap';
 import { api, type MedicineSummary, type PharmacySummary } from '../../lib/api';
 import { useApi, useSession } from '../../lib/session';
+import { usePrefs } from '../../lib/prefs';
 import { colors, eta, km, money, timeAgo, font } from '../../lib/theme';
 import { confirmBox, show } from '../../lib/dialog';
 
@@ -26,7 +28,8 @@ export default function MedicineScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { q, coords, addToCart, cart, features } = useSession();
-  const [sort, setSort] = useState<'distance' | 'price'>('distance');
+  const { prefs } = usePrefs();
+  const [sort, setSort] = useState<'distance' | 'price'>(prefs.sort);
   const [alertSet, setAlertSet] = useState(false);
   const [viewing, setViewing] = useState<{ id: number; title: string; credit?: string | null } | null>(null);
   const { data, loading, error } = useApi<Resp>(`/medicines/${id}/pharmacies?${q}&sort=${sort}`, [id, q, sort]);
@@ -56,7 +59,7 @@ export default function MedicineScreen() {
           {/* Product hero: the photo fills a mint stage */}
           <View style={{ backgroundColor: colors.tint, paddingTop: insets.top + 8, paddingBottom: 28, alignItems: 'center', borderBottomLeftRadius: 28, borderBottomRightRadius: 28 }}>
             <View style={{ alignSelf: 'stretch', flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 14 }}>
-              <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} style={roundBtn} accessibilityLabel="Back"><Ionicons name="arrow-back" size={22} color={colors.text} /></Pressable>
+              <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} style={roundBtn()} accessibilityLabel="Back"><Ionicons name="arrow-back" size={22} color={colors.text} /></Pressable>
             </View>
             <Pressable onPress={() => med.imageId && setViewing({ id: med.imageId, title: `${med.name} ${med.strength}`, credit: med.imageCredit })} accessibilityLabel="View photo">
               <MedicineIcon name={med.name} imageId={med.imageId} form={med.form} size={200} radius={28} />
@@ -69,8 +72,8 @@ export default function MedicineScreen() {
               <Text style={s.h1}>{med.name}</Text>
               <Text style={[s.body, { color: colors.muted }]}>{[med.strength, med.form, med.category].filter(Boolean).join(', ')}</Text>
               <View style={[s.row, { gap: 8, flexWrap: 'wrap', marginTop: 4 }]}>
-                {data.cheapest !== null && <View style={pill}><Text style={{ fontFamily: font.heavy, color: colors.green, fontSize: 15 }}>from {money(data.cheapest)}</Text></View>}
-                <View style={pill}><Text style={{ fontFamily: font.bold, color: colors.text, fontSize: 13 }}>{inStock.length} pharmac{inStock.length === 1 ? 'y has' : 'ies have'} it</Text></View>
+                {data.cheapest !== null && <View style={pill()}><Text style={{ fontFamily: font.heavy, color: colors.accent, fontSize: 15 }}>from {money(data.cheapest)}</Text></View>}
+                <View style={pill()}><Text style={{ fontFamily: font.bold, color: colors.text, fontSize: 13 }}>{inStock.length} pharmac{inStock.length === 1 ? 'y has' : 'ies have'} it</Text></View>
                 {med.requiresPrescription && <Badge label="Bring your prescription" tone="blue" />}
               </View>
             </View>
@@ -144,5 +147,5 @@ export default function MedicineScreen() {
   );
 }
 
-const roundBtn = { width: 42, height: 42, borderRadius: 21, backgroundColor: '#fff', alignItems: 'center' as const, justifyContent: 'center' as const };
-const pill = { backgroundColor: colors.tint2, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7 };
+const roundBtn = () => ({ width: 42, height: 42, borderRadius: 21, backgroundColor: colors.surface, alignItems: 'center' as const, justifyContent: 'center' as const });
+const pill = () => ({ backgroundColor: colors.tint2, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7 });

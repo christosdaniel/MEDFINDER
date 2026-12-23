@@ -12,6 +12,7 @@ import { sendSms } from '../lib/sms.js';
 import { VISIBLE } from './public.js';
 import { serializeOrder, loadOrder, loadOrders } from './orders-common.js';
 import { imageUpload, saveImage, deleteImage } from '../lib/images.js';
+import { mergePrefs, readPrefs, PATIENT_PREFS } from '../lib/preferences.js';
 
 const r = Router();
 
@@ -29,6 +30,7 @@ export function patientProfile(p) {
     lat: p.lat,
     lng: p.lng,
     phoneVerified: !!p.phone_verified,
+    preferences: readPrefs(p.preferences, PATIENT_PREFS),
     createdAt: p.created_at,
     avatarImageId: p.avatar_image_id ?? null,
   };
@@ -149,12 +151,57 @@ r.patch('/me', async (req, res) => {
     lat: { type: 'number', min: -90, max: 90 }, lng: { type: 'number', min: -180, max: 180 },
     pushToken: { max: 300 },
   });
+  const prefs = mergePrefs(readPrefs((await me(req)).preferences, PATIENT_PREFS), req.body.preferences, PATIENT_PREFS);
+  if (prefs) await db.run('UPDATE patients SET preferences = ?::jsonb WHERE id = ?', JSON.stringify(prefs), req.user.id);
   const map = { firstName: 'first_name', lastName: 'last_name', email: 'email', age: 'age', address: 'address', lat: 'lat', lng: 'lng', pushToken: 'push_token' };
   const sets = Object.keys(v).filter((k) => map[k]);
   if (sets.length) {
     (await db.run(`UPDATE patients SET ${sets.map((k) => `${map[k]} = ?`).join(', ')} WHERE id = ?`, ...sets.map((k) => v[k]), req.user.id));
   }
   res.json({ patient: patientProfile(await me(req)) });
+});
+
+// ---------- Saved addresses (home, work...) ----------
+const addressOut = (a) => ({ id: a.id, label: a.label, address: a.address, lat: a.lat, lng: a.lng, isDefault: !!a.is_default });
+const listAddresses = async (pid) => (await db.all('SELECT * FROM patient_addresses WHERE patient_id = ? ORDER BY is_default DESC, id', pid)).map(addressOut);
+const addressRules = {
+  label: { max: 40 }, address: { max: 300 },
+  lat: { type: 'number', min: -90, max: 90 }, lng: { type: 'number', min: -180, max: 180 }, isDefault: { type: 'boolean' },
+};
+/** The default address also becomes the patient's main address, so Home and checkout use it. */
+async function makeDefault(pid, id) {
+  await db.run('UPDATE patient_addresses SET is_default = CASE WHEN id = ? THEN 1 ELSE 0 END WHERE patient_id = ?', id, pid);
+  const a = await db.get('SELECT * FROM patient_addresses WHERE id = ?', id);
+  await db.run('UPDATE patients SET address = ?, lat = COALESCE(?, lat), lng = COALESCE(?, lng) WHERE id = ?', a.address, a.lat, a.lng, pid);
+}
+r.get('/addresses', async (req, res) => res.json({ addresses: await listAddresses(req.user.id) }));
+r.post('/addresses', async (req, res) => {
+  const v = validate(req.body, { ...addressRules, label: { required: true, max: 40 }, address: { required: true, max: 300 } });
+  const count = Number((await db.get('SELECT count(*) AS n FROM patient_addresses WHERE patient_id = ?', req.user.id)).n);
+  if (count >= 10) throw bad('You can save up to 10 addresses');
+  const { id } = await db.get('INSERT INTO patient_addresses (patient_id, label, address, lat, lng) VALUES (?, ?, ?, ?, ?) RETURNING id',
+    req.user.id, v.label, v.address, v.lat ?? null, v.lng ?? null);
+  if (v.isDefault || count === 0) await makeDefault(req.user.id, id);
+  res.status(201).json({ addresses: await listAddresses(req.user.id), patient: patientProfile(await me(req)) });
+});
+r.patch('/addresses/:id', async (req, res) => {
+  const a = await db.get('SELECT * FROM patient_addresses WHERE id = ? AND patient_id = ?', Number(req.params.id), req.user.id);
+  if (!a) throw notFound('Address not found');
+  const v = validate(req.body, addressRules);
+  await db.run('UPDATE patient_addresses SET label = ?, address = ?, lat = ?, lng = ? WHERE id = ?',
+    v.label ?? a.label, v.address ?? a.address, v.lat !== undefined ? v.lat : a.lat, v.lng !== undefined ? v.lng : a.lng, a.id);
+  if (v.isDefault || a.is_default) await makeDefault(req.user.id, a.id);
+  res.json({ addresses: await listAddresses(req.user.id), patient: patientProfile(await me(req)) });
+});
+r.delete('/addresses/:id', async (req, res) => {
+  const a = await db.get('SELECT * FROM patient_addresses WHERE id = ? AND patient_id = ?', Number(req.params.id), req.user.id);
+  if (!a) throw notFound('Address not found');
+  await db.run('DELETE FROM patient_addresses WHERE id = ?', a.id);
+  if (a.is_default) {
+    const next = await db.get('SELECT id FROM patient_addresses WHERE patient_id = ? ORDER BY id LIMIT 1', req.user.id);
+    if (next) await makeDefault(req.user.id, next.id);
+  }
+  res.json({ addresses: await listAddresses(req.user.id), patient: patientProfile(await me(req)) });
 });
 
 // ---------- Profile picture ----------

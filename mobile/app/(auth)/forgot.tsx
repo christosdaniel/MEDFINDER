@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
+import { Text } from '../../components/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Button, ErrorBox, Header, Input, s } from '../../components/ui';
@@ -30,7 +31,7 @@ export default function Forgot() {
   };
 
   return (
-    <SafeAreaView style={[s.screen, { backgroundColor: '#fff' }]}>
+    <SafeAreaView style={[s.screen, { backgroundColor: colors.surface }]}>
       <Header title="Reset password" />
       <ScrollView contentContainerStyle={s.pad} keyboardShouldPersistTaps="handled">
         {!!error && <ErrorBox text={error} />}

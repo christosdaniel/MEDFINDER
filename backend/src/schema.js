@@ -261,6 +261,24 @@ CREATE TABLE IF NOT EXISTS audit_log (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+CREATE TABLE IF NOT EXISTS patient_addresses (
+  id SERIAL PRIMARY KEY,
+  patient_id INTEGER NOT NULL REFERENCES patients(id) ON DELETE CASCADE,
+  label TEXT NOT NULL,
+  address TEXT NOT NULL,
+  lat DOUBLE PRECISION,
+  lng DOUBLE PRECISION,
+  is_default INTEGER NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS patient_addresses_patient ON patient_addresses (patient_id);
+
+-- Columns added after the first release (safe to run on an existing database).
+ALTER TABLE patients ADD COLUMN IF NOT EXISTS preferences JSONB NOT NULL DEFAULT '{}';
+ALTER TABLE pharmacies ADD COLUMN IF NOT EXISTS preferences JSONB NOT NULL DEFAULT '{}';
+ALTER TABLE pharmacies ADD COLUMN IF NOT EXISTS brand_color TEXT;
+ALTER TABLE pharmacies ADD COLUMN IF NOT EXISTS cover_image_id INTEGER;
+
 -- Supabase exposes the public schema through its web API (PostgREST) to anyone
 -- holding the project's anon key. Only the MedFinder server should touch this
 -- data, so: row level security on with no policies (blocks the API roles), and

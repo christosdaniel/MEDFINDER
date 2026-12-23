@@ -1,10 +1,12 @@
-import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
+import { Text } from '../components/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { Button, Card, Empty, ErrorBox, Header, Input, s } from '../components/ui';
-import { api } from '../lib/api';
+import { Button, Card, Chip, Empty, ErrorBox, Header, Input, s } from '../components/ui';
+import { usePrefs } from '../lib/prefs';
+import { api, type SavedAddress } from '../lib/api';
 import MedicineIcon from '../components/MedicineIcon';
 import { useSession } from '../lib/session';
 import { colors, money, font } from '../lib/theme';
@@ -13,7 +15,18 @@ import { colors, money, font } from '../lib/theme';
 export default function Checkout() {
   const router = useRouter();
   const { cart, setQty, clearCart, patient, coords, features } = useSession();
-  const [method, setMethod] = useState<'pickup' | 'delivery'>('pickup');
+  const { prefs } = usePrefs();
+  const deliverable = !!cart?.pharmacy.offersDelivery && features.delivery !== false;
+  const [method, setMethod] = useState<'pickup' | 'delivery'>(prefs.method === 'delivery' && deliverable ? 'delivery' : 'pickup');
+  const [saved, setSaved] = useState<SavedAddress[]>([]);
+  const [picked, setPicked] = useState<SavedAddress | null>(null);
+  useEffect(() => {
+    api.get('/patient/addresses').then((r) => {
+      setSaved(r.addresses);
+      const def = r.addresses.find((a: SavedAddress) => a.isDefault);
+      if (def) { setPicked(def); setAddress(def.address); }
+    }).catch(() => {});
+  }, []);
   const [payment, setPayment] = useState<'cash' | 'momo'>('cash');
   const [address, setAddress] = useState(patient?.address || '');
   const [note, setNote] = useState('');
@@ -40,8 +53,9 @@ export default function Checkout() {
         pharmacyId: p.id,
         method,
         deliveryAddress: method === 'delivery' ? address : undefined,
-        deliveryLat: method === 'delivery' && coords.source === 'gps' ? coords.lat : undefined,
-        deliveryLng: method === 'delivery' && coords.source === 'gps' ? coords.lng : undefined,
+        // A saved address's pin if one was picked (and not edited), else the phone's GPS.
+        deliveryLat: method !== 'delivery' ? undefined : picked?.lat && picked.address === address ? picked.lat : coords.source === 'gps' ? coords.lat : undefined,
+        deliveryLng: method !== 'delivery' ? undefined : picked?.lng && picked.address === address ? picked.lng : coords.source === 'gps' ? coords.lng : undefined,
         paymentMethod: payment,
         note: note || undefined,
         items: cart.items.map((i) => ({ medicineId: i.medicineId, quantity: i.quantity })),
@@ -63,9 +77,9 @@ export default function Checkout() {
                 <MedicineIcon name={i.name} imageId={i.imageId} size={44} />
                 <View style={{ flex: 1 }}><Text style={s.h3}>{i.name} <Text style={s.muted}>{i.strength}</Text></Text><Text style={s.muted}>{money(i.price)} each</Text></View>
                 <View style={[s.row, { gap: 6 }]}>
-                  <Pressable onPress={() => setQty(i.medicineId, i.quantity - 1)} style={step}><Ionicons name={i.quantity === 1 ? 'trash-outline' : 'remove'} size={16} color={colors.green} /></Pressable>
+                  <Pressable onPress={() => setQty(i.medicineId, i.quantity - 1)} style={step()}><Ionicons name={i.quantity === 1 ? 'trash-outline' : 'remove'} size={16} color={colors.accent} /></Pressable>
                   <Text style={{ fontFamily: font.bold, minWidth: 18, textAlign: 'center' }}>{i.quantity}</Text>
-                  <Pressable onPress={() => setQty(i.medicineId, i.quantity + 1)} style={step}><Ionicons name="add" size={16} color={colors.green} /></Pressable>
+                  <Pressable onPress={() => setQty(i.medicineId, i.quantity + 1)} style={step()}><Ionicons name="add" size={16} color={colors.accent} /></Pressable>
                 </View>
               </View>
             ))}
@@ -80,7 +94,15 @@ export default function Checkout() {
           {method === 'pickup' ? (
             <Card style={[s.row, { alignItems: 'flex-start' }]}><Ionicons name="location-outline" size={20} color={colors.green3} /><View style={{ flex: 1 }}><Text style={s.h3}>{p.name}</Text><Text style={s.muted}>{p.address}{p.area ? `, ${p.area}` : ''}</Text>{p.openingHours && <Text style={s.muted}>{p.openingHours}</Text>}</View></Card>
           ) : (
+            <View style={{ gap: 10 }}>
+            {saved.length > 0 && (
+              <View style={[s.row, { flexWrap: 'wrap', gap: 8 }]}>
+                {saved.map((a) => <Chip key={a.id} label={a.label} icon={a.label.toLowerCase() === 'work' ? 'briefcase-outline' : 'home-outline'} active={picked?.id === a.id && address === a.address} onPress={() => { setPicked(a); setAddress(a.address); }} />)}
+                <Chip label="Manage" icon="create-outline" onPress={() => router.push('/addresses')} />
+              </View>
+            )}
             <Input label="Delivery address" icon="home-outline" value={address} onChangeText={setAddress} placeholder="House number, street, landmark" multiline hint={coords.source === 'gps' ? 'Your GPS location is shared with the rider.' : undefined} />
+            </View>
           )}
 
           <Text style={s.h3}>Payment</Text>
@@ -105,7 +127,7 @@ export default function Checkout() {
   );
 }
 
-const step = { width: 30, height: 30, borderRadius: 8, borderWidth: 1, borderColor: colors.line, alignItems: 'center' as const, justifyContent: 'center' as const };
+const step = () => ({ width: 30, height: 30, borderRadius: 8, borderWidth: 1, borderColor: colors.line, alignItems: 'center' as const, justifyContent: 'center' as const });
 
 function Option({ active, icon, title, sub, onPress, disabled }: { active: boolean; icon: keyof typeof Ionicons.glyphMap; title: string; sub: string; onPress: () => void; disabled?: boolean }) {
   return (
@@ -117,5 +139,5 @@ function Option({ active, icon, title, sub, onPress, disabled }: { active: boole
   );
 }
 function Row({ label, value, bold }: { label: string; value: string; bold?: boolean }) {
-  return <View style={s.rowBetween}><Text style={bold ? s.h3 : s.muted}>{label}</Text><Text style={bold ? [s.h3, { color: colors.green }] : s.body}>{value}</Text></View>;
+  return <View style={s.rowBetween}><Text style={bold ? s.h3 : s.muted}>{label}</Text><Text style={bold ? [s.h3, { color: colors.accent }] : s.body}>{value}</Text></View>;
 }

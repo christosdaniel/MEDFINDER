@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Image, Linking, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Image, Linking, Platform, Pressable, ScrollView, View } from 'react-native';
+import { Text, TextInput } from '../../components/Text';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -57,27 +58,27 @@ export default function PharmacyScreen() {
 
   const cats = ['All', ...Array.from(new Set(data.stock.map((x) => x.medicine.category).filter(Boolean) as string[]))];
   const shown = stock.filter((x) => cat === 'All' || x.medicine.category === cat);
-  const logo = imageUrl(p.logoImageId);
+  const cover = imageUrl(p.coverImageId);
   const time = p.offersDelivery ? eta(p.distanceKm) : null;
 
   return (
     <View style={s.screen}>
       <ScrollView contentContainerStyle={{ paddingBottom: cartCount ? 120 : 40 }} stickyHeaderIndices={[2]}>
         {/* Cover */}
-        <View style={{ height: 210 + insets.top, backgroundColor: coverColor(p.id) }}>
-          {logo ? <Image source={{ uri: logo }} style={{ width: '100%', height: '100%' }} resizeMode="cover" /> : (
+        <View style={{ height: 210 + insets.top, backgroundColor: p.brandColor || coverColor(p.id) }}>
+          {cover ? <Image source={{ uri: cover }} style={{ width: '100%', height: '100%' }} resizeMode="cover" accessibilityLabel={`${p.name} cover photo`} /> : (
             <MaterialCommunityIcons name="storefront-outline" size={120} color="rgba(255,255,255,0.12)" style={{ position: 'absolute', right: 20, bottom: 30 }} />
           )}
           <View style={{ position: 'absolute', top: insets.top + 8, left: 14, right: 14, flexDirection: 'row', justifyContent: 'space-between' }}>
-            <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} style={roundBtn} accessibilityLabel="Back"><Ionicons name="arrow-back" size={22} color={colors.text} /></Pressable>
-            <Pressable onPress={toggleFav} style={roundBtn} accessibilityLabel="Save pharmacy"><Ionicons name={fav ? 'heart' : 'heart-outline'} size={22} color={fav ? colors.red : colors.text} /></Pressable>
+            <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} style={roundBtn()} accessibilityLabel="Back"><Ionicons name="arrow-back" size={22} color={colors.text} /></Pressable>
+            <Pressable onPress={toggleFav} style={roundBtn()} accessibilityLabel="Save pharmacy"><Ionicons name={fav ? 'heart' : 'heart-outline'} size={22} color={fav ? colors.red : colors.text} /></Pressable>
           </View>
         </View>
 
         {/* Name, quick facts, contact */}
-        <View style={{ marginTop: -28, backgroundColor: '#fff', borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingHorizontal: 18, paddingTop: 18, gap: 14 }}>
+        <View style={{ marginTop: -28, backgroundColor: colors.surface, borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingHorizontal: 18, paddingTop: 18, gap: 14 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-            <View style={{ marginTop: -46, borderRadius: 20, borderWidth: 4, borderColor: '#fff', backgroundColor: '#fff' }}>
+            <View style={{ marginTop: -46, borderRadius: 20, borderWidth: 4, borderColor: colors.surface, backgroundColor: colors.surface }}>
               <ProfilePic imageId={p.logoImageId} label={p.name} size={72} round={false} icon="storefront" />
             </View>
             <View style={{ flex: 1 }} />
@@ -104,10 +105,10 @@ export default function PharmacyScreen() {
         </View>
 
         {/* Sticky: search + category tabs */}
-        <View style={{ backgroundColor: '#fff', paddingHorizontal: 18, paddingTop: 10, paddingBottom: 10, gap: 10, borderBottomWidth: 1, borderBottomColor: colors.line }}>
+        <View style={{ backgroundColor: colors.surface, paddingHorizontal: 18, paddingTop: 10, paddingBottom: 10, gap: 10, borderBottomWidth: 1, borderBottomColor: colors.line }}>
           <View style={s.inputWrap}>
             <Ionicons name="search" size={18} color={colors.muted} />
-            <TextInput value={filter} onChangeText={setFilter} placeholder={`Search ${p.name}`} placeholderTextColor="#94a39b" style={[s.input, { paddingVertical: 12 }]} />
+            <TextInput value={filter} onChangeText={setFilter} placeholder={`Search ${p.name}`} placeholderTextColor={colors.placeholder} style={[s.input, { paddingVertical: 12 }]} />
           </View>
           {cats.length > 2 && (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
@@ -137,13 +138,13 @@ export default function PharmacyScreen() {
                     <MedicineIcon name={line.medicine.name} imageId={line.imageId} form={line.medicine.form} size={96} radius={18} />
                   </Pressable>
                   {!out && (qty ? (
-                    <View style={[stepWrap, { right: -4 }]}>
+                    <View style={[stepWrap(), { right: -4 }]}>
                       <Pressable onPress={() => setQty(line.medicine.id, qty - 1)} hitSlop={6} accessibilityLabel="One less"><Ionicons name={qty === 1 ? 'trash-outline' : 'remove'} size={18} color="#fff" /></Pressable>
                       <Text style={{ color: '#fff', fontFamily: font.heavy, minWidth: 16, textAlign: 'center' }}>{qty}</Text>
                       <Pressable onPress={() => setQty(line.medicine.id, qty + 1)} hitSlop={6} accessibilityLabel="One more"><Ionicons name="add" size={18} color="#fff" /></Pressable>
                     </View>
                   ) : (
-                    <Pressable onPress={() => add(line)} style={addBtn} accessibilityLabel={`Add ${line.medicine.name}`}><Ionicons name="add" size={22} color={colors.green} /></Pressable>
+                    <Pressable onPress={() => add(line)} style={addBtn()} accessibilityLabel={`Add ${line.medicine.name}`}><Ionicons name="add" size={22} color={colors.accent} /></Pressable>
                   ))}
                 </View>
               </View>
@@ -160,10 +161,10 @@ export default function PharmacyScreen() {
   );
 }
 
-const roundBtn = { width: 42, height: 42, borderRadius: 21, backgroundColor: '#fff', alignItems: 'center' as const, justifyContent: 'center' as const, shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 3 };
-const addBtn = { position: 'absolute' as const, right: -4, bottom: -4, width: 38, height: 38, borderRadius: 19, backgroundColor: '#fff', alignItems: 'center' as const, justifyContent: 'center' as const, shadowColor: '#000', shadowOpacity: 0.14, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 3 };
-const stepWrap = { position: 'absolute' as const, bottom: -4, height: 38, paddingHorizontal: 10, borderRadius: 19, backgroundColor: colors.green, flexDirection: 'row' as const, alignItems: 'center' as const, gap: 10 };
+const roundBtn = () => ({ width: 42, height: 42, borderRadius: 21, backgroundColor: colors.surface, alignItems: 'center' as const, justifyContent: 'center' as const, shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 3 });
+const addBtn = () => ({ position: 'absolute' as const, right: -4, bottom: -4, width: 38, height: 38, borderRadius: 19, backgroundColor: colors.surface, alignItems: 'center' as const, justifyContent: 'center' as const, shadowColor: '#000', shadowOpacity: 0.14, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 3 });
+const stepWrap = () => ({ position: 'absolute' as const, bottom: -4, height: 38, paddingHorizontal: 10, borderRadius: 19, backgroundColor: colors.green, flexDirection: 'row' as const, alignItems: 'center' as const, gap: 10 });
 
 function Fact({ icon, text }: { icon: keyof typeof Ionicons.glyphMap; text: string }) {
-  return <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.tint2, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 8 }}><Ionicons name={icon} size={15} color={colors.green} /><Text style={{ fontFamily: font.bold, fontSize: 13, color: colors.text }}>{text}</Text></View>;
+  return <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.tint2, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 8 }}><Ionicons name={icon} size={15} color={colors.accent} /><Text style={{ fontFamily: font.bold, fontSize: 13, color: colors.text }}>{text}</Text></View>;
 }

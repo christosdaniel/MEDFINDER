@@ -11,6 +11,7 @@ const PATHS: Record<string, ReactNode> = {
   arrow: <path d="m9 18 6-6-6-6" />,
   back: <path d="m15 18-6-6 6-6" />,
   check: <path d="m5 12 4 4L19 6" />,
+  store: (<><path d="M4 9 5.5 4h13L20 9" /><path d="M4 9h16v1.5a3 3 0 0 1-5.3 1.9 3 3 0 0 1-5.4 0A3 3 0 0 1 4 10.5V9Z" /><path d="M5.5 13v7h13v-7M10 20v-4h4v4" /></>),
   phone: <path d="M7 3H4a1 1 0 0 0-1 1c0 9.4 7.6 17 17 17a1 1 0 0 0 1-1v-3l-5-2-2 2c-3-1.2-5.8-4-7-7l2-2-2-5Z" />,
   clock: (<><circle cx="12" cy="12" r="9" /><path d="M12 7v6l4 2" /></>),
   truck: (<><path d="M3 6h11v11H3zM14 10h4l3 3v4h-7" /><circle cx="7" cy="18" r="2" /><circle cx="18" cy="18" r="2" /></>),
@@ -139,7 +140,7 @@ export const Spinner = ({ label = 'Loading…' }: { label?: string }) => (
 
 export function Stat({ label, value, icon, tone = 'green', sub }: { label: string; value: ReactNode; icon: string; tone?: string; sub?: ReactNode }) {
   return (
-    <div className="card stat">
+    <div className={`card stat stat-${tone}`}>
       <span className={`stat-icon tone-${tone}`}><Icon name={icon} /></span>
       <div>
         <p className="muted">{label}</p>
@@ -251,11 +252,11 @@ export function NotificationBell({ load, markRead, onOpenItem, timeAgo }: {
 }
 
 /** Picture with a coloured-letter fallback. `round` for people, square-ish for things. */
-export function Thumb({ src, label, size = 40, round = false }: { src?: string | null; label: string; size?: number; round?: boolean }) {
+export function Thumb({ src, label, size = 40, round = false, icon }: { src?: string | null; label: string; size?: number; round?: boolean; icon?: string }) {
   const [failed, setFailed] = useState(false);
   const style = { width: size, height: size, borderRadius: round ? '50%' : Math.round(size * 0.25), flexShrink: 0 } as const;
   if (src && !failed) return <img src={src} alt={label} onError={() => setFailed(true)} style={{ ...style, objectFit: 'cover', background: '#fff', border: '1px solid var(--line)' }} />;
-  return <span className="avatar" style={{ ...style, fontSize: Math.round(size * 0.42) }} aria-label={label}>{(label || '?').trim()[0]?.toUpperCase()}</span>;
+  return <span className="avatar" style={{ ...style, fontSize: Math.round(size * 0.42) }} aria-label={label}>{icon ? <Icon name={icon} size={Math.round(size * 0.5)} /> : (label || '?').trim()[0]?.toUpperCase()}</span>;
 }
 
 /**

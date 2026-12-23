@@ -1,16 +1,22 @@
 // MedFinder design tokens. Greens come from the logo; Sun is the one warm
-// accent, kept for deals and banners.
-export const colors = {
-  green: '#0b4a2e',   // Forest: headers, primary buttons, text on mint
+// accent, kept for deals and banners. `green` is the brand fill (headers,
+// buttons); `accent` is green used for text and icons on a surface.
+const LIGHT = {
+  green: '#0b4a2e',   // Forest: headers, primary buttons
   green2: '#23a455',  // Leaf: actions, "available", progress
   green3: '#1f7a4a',  // darker leaf for text links
+  accent: '#0b4a2e',  // green text and icons on white or mint
   tint: '#e3f4ea',    // Mint: highlighted surfaces, selected chips
   tint2: '#f2f8f4',   // very light mint: input fields, quiet surfaces
-  bg: '#ffffff',      // screens are white; cards sit on mint or have hairlines
+  bg: '#ffffff',      // screen background
+  surface: '#ffffff', // cards, sheets, round buttons
+  frame: '#dfeee5',   // around the app on wide web screens
   white: '#ffffff',
   text: '#13231b',    // Ink
   muted: '#6b7a72',   // Stone
+  placeholder: '#94a39b',
   line: '#e6ece8',
+  grey: '#eef1ef',
   sun: '#f4b740',
   sunBg: '#fff4dc',
   amber: '#fff4dc',
@@ -20,6 +26,64 @@ export const colors = {
   blue: '#1d5fa5',
   blueBg: '#e8f1fb',
 };
+type Palette = typeof LIGHT;
+const DARK: Palette = {
+  green: '#17683d',
+  green2: '#2fb36a',
+  green3: '#6fd59a',
+  accent: '#7fdca6',
+  tint: '#1b3126',
+  tint2: '#1b2620',
+  bg: '#0d1411',
+  surface: '#141d18',
+  frame: '#070b09',
+  white: '#ffffff',
+  text: '#e7f0eb',
+  muted: '#9aaca2',
+  placeholder: '#6f8178',
+  line: '#24322b',
+  grey: '#1f2a24',
+  sun: '#f4b740',
+  sunBg: '#3a3016',
+  amber: '#3a3016',
+  amberText: '#f2c66d',
+  red: '#ff8a6b',
+  redBg: '#3d211b',
+  blue: '#8bbcf0',
+  blueBg: '#172a3f',
+};
+
+/** The live palette. Its values change in place when the theme changes, so always read
+ *  colours while rendering (not into constants at the top of a file). */
+export const colors: Palette = { ...LIGHT };
+export let isDark = false;
+/** Text size multiplier chosen in Settings. */
+export let fontScale = 1;
+/** Bumped on every change, so cached style sheets know to rebuild. */
+export let themeVersion = 0;
+export const TEXT_SCALES = { normal: 1, large: 1.15, xlarge: 1.3 } as const;
+
+export function applyTheme(dark: boolean, textSize: keyof typeof TEXT_SCALES = 'normal') {
+  const scale = TEXT_SCALES[textSize] ?? 1;
+  if (dark === isDark && scale === fontScale && themeVersion > 0) return;
+  Object.assign(colors, dark ? DARK : LIGHT);
+  isDark = dark;
+  fontScale = scale;
+  themeVersion++;
+}
+
+/** Style sheet that rebuilds itself after a theme change. */
+export function themed<T extends object>(make: () => T): T {
+  let built = -1;
+  let cache = {} as T;
+  return new Proxy({} as T, {
+    get(_, key) {
+      if (built !== themeVersion) { cache = make(); built = themeVersion; }
+      return (cache as any)[key];
+    },
+  });
+}
+
 export const radius = { s: 12, m: 16, l: 24, pill: 999 };
 export const shadow = {
   shadowColor: '#0b4a2e',

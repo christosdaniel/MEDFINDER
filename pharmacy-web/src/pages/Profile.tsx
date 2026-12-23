@@ -3,6 +3,7 @@ import { Badge, Button, Field, PhotoPicker, fmtDate, imageUrl, useToast, Passwor
 import { api } from '../api';
 import { useAuth } from '../auth';
 import LocationPicker from '../components/LocationPicker';
+import { AppearanceCard, BrandCard } from '../components/Branding';
 
 export default function Profile() {
   const { pharmacy, setPharmacy } = useAuth();
@@ -42,6 +43,7 @@ export default function Profile() {
           />
         </div>
       </div>
+      <BrandCard pharmacy={pharmacy} onChange={setPharmacy} />
       <div className="card">
         <div className="card-head"><h3>Pharmacy details</h3><div className="row"><Badge>{pharmacy.approvalStatus}</Badge><span className="muted small">Joined {fmtDate(pharmacy.createdAt)}</span></div></div>
         <div className="grid-2">
@@ -76,6 +78,7 @@ export default function Profile() {
         )}
       </div>
       <div className="row" style={{ justifyContent: 'flex-end' }}><Button type="submit" loading={busy}>Save profile</Button></div>
+      <AppearanceCard pharmacy={pharmacy} onChange={setPharmacy} />
       <ChangePassword />
     </form>
   );

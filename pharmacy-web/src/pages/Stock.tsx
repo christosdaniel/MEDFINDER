@@ -69,7 +69,7 @@ export default function Stock() {
                   <tr key={i.id}>
                     <td>
                       <label title={i.imageId ? 'Change photo' : 'Add a photo of this medicine'} style={{ cursor: 'pointer', display: 'inline-block', position: 'relative' }}>
-                        <Thumb src={imageUrl(i.imageId ?? i.catalogueImageId)} label={i.name} size={44} />
+                        <Thumb src={imageUrl(i.imageId ?? i.catalogueImageId)} label={i.name} size={44} icon="pill" />
                         {!i.imageId && <span style={{ position: 'absolute', right: -4, bottom: -4, width: 20, height: 20, borderRadius: '50%', background: 'var(--green2)', color: '#fff', display: 'grid', placeItems: 'center', border: '2px solid #fff' }}><Icon name="plus" size={12} /></span>}
                         <input type="file" accept="image/*" hidden onChange={(e) => { uploadPhoto(i, e.target.files?.[0]); e.target.value = ''; }} />
                       </label>

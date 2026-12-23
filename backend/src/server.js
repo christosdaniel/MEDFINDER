@@ -6,6 +6,10 @@ import { enqueuePhotoLookup } from './lib/photoLookup.js';
 
 await dbReady;
 console.log(`Database: ${db.kind === 'postgres' ? 'PostgreSQL (DATABASE_URL)' : 'embedded PGlite (local)'}`);
+if (db.kind !== 'postgres' && process.env.NODE_ENV === 'production') {
+  console.warn('WARNING: DATABASE_URL is not set, so accounts, stock and orders are kept in a temporary database\n' +
+    'that is wiped every time the server restarts or redeploys. Set DATABASE_URL to the Supabase connection string.');
+}
 await ensureAdmin();
 if (process.env.SEED_DEMO === 'true') await seedDemo();
 const server = createApp().listen(config.port, async () => {

@@ -1,6 +1,7 @@
 import express from 'express';
 import cors from 'cors';
 import { config } from './config.js';
+import { db } from './db.js';
 import { HttpError } from './lib/http.js';
 import publicRoutes from './routes/public.js';
 import patientRoutes from './routes/patient.js';
@@ -19,7 +20,9 @@ export function createApp() {
     next();
   });
 
-  app.get('/api/health', (_req, res) => res.json({ ok: true, service: 'medfinder-api', time: new Date().toISOString() }));
+  app.get('/api/health', (_req, res) => res.json({ ok: true, service: 'medfinder-api', time: new Date().toISOString(),
+    // 'postgres' = Supabase/DATABASE_URL (permanent); 'embedded' = temporary, wiped when the server restarts.
+    database: db.kind === 'postgres' ? 'postgres' : 'embedded' }));
   app.use('/api', publicRoutes);
   app.use('/api/patient', patientRoutes);
   app.use('/api/pharmacy', pharmacyRoutes);

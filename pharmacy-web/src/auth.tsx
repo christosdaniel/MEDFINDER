@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { api, type Pharmacy } from './api';
+import { applyAppearance } from './appearance';
 
 type Ctx = {
   pharmacy: Pharmacy | null;
@@ -14,7 +15,9 @@ type Ctx = {
 const AuthCtx = createContext<Ctx>(null as unknown as Ctx);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [pharmacy, setPharmacy] = useState<Pharmacy | null>(null);
+  const [pharmacy, setPharmacyState] = useState<Pharmacy | null>(null);
+  // Every time the account is loaded or saved, take its theme and text size.
+  const setPharmacy = useCallback((p: Pharmacy | null) => { setPharmacyState(p); if (p?.preferences) applyAppearance(p.preferences); }, []);
   const [ready, setReady] = useState(false);
   const [features, setFeatures] = useState<Record<string, boolean>>({});
   const [announcements, setAnnouncements] = useState<Ctx['announcements']>([]);
@@ -22,13 +25,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const refresh = useCallback(async () => {
     if (!api.getToken()) { setPharmacy(null); return; }
     try { setPharmacy((await api.get('/pharmacy/me')).pharmacy); } catch { setPharmacy(null); }
-  }, []);
+  }, [setPharmacy]);
 
   useEffect(() => {
     api.setOnUnauthorized(() => setPharmacy(null));
     api.get('/config?app=pharmacy').then((c) => { setFeatures(c.features); setAnnouncements(c.announcements); }).catch(() => {});
     refresh().finally(() => setReady(true));
-  }, [refresh]);
+  }, [refresh, setPharmacy]);
 
   const signIn = (token: string, p: Pharmacy) => { api.setToken(token); setPharmacy(p); };
   const signOut = () => { api.setToken(null); setPharmacy(null); };

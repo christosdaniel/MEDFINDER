@@ -12,9 +12,9 @@ export default function TabsLayout() {
   return (
     <Tabs screenOptions={{
       headerShown: false,
-      tabBarActiveTintColor: colors.green,
+      tabBarActiveTintColor: colors.accent,
       tabBarInactiveTintColor: '#8a9a91',
-      tabBarStyle: { borderTopWidth: 0, height: 68, paddingTop: 8, paddingBottom: 10, backgroundColor: '#fff', shadowColor: '#0b4a2e', shadowOpacity: 0.08, shadowRadius: 16, shadowOffset: { width: 0, height: -4 }, elevation: 8 },
+      tabBarStyle: { borderTopWidth: 0, height: 68, paddingTop: 8, paddingBottom: 10, backgroundColor: colors.surface, shadowColor: '#0b4a2e', shadowOpacity: 0.08, shadowRadius: 16, shadowOffset: { width: 0, height: -4 }, elevation: 8 },
       tabBarLabelStyle: { fontSize: 11, lineHeight: 14, fontFamily: font.bold },
     }}>
       <Tabs.Screen name="index" options={{ title: 'Home', tabBarIcon: icon('home') }} />

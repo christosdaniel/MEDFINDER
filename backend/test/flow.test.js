@@ -492,3 +492,47 @@ test('admin can remove a wrong catalogue photo', async () => {
   const med = await call('GET', `/medicines/${id}/pharmacies`);
   assert.equal(med.medicine.imageId, null);
 });
+
+test('patient preferences and saved addresses are kept on the account', async () => {
+  const token = S.pt;
+  const me0 = await call('GET', '/patient/me', { token });
+  assert.deepEqual(me0.patient.preferences, { theme: 'system', textSize: 'normal', sort: 'distance', method: 'pickup' });
+  const up = await call('PATCH', '/patient/me', { token, body: { preferences: { theme: 'dark', textSize: 'large', sort: 'price' } } });
+  assert.equal(up.status, 200, up.error);
+  assert.equal(up.patient.preferences.theme, 'dark');
+  assert.equal(up.patient.preferences.method, 'pickup');
+  const badPref = await call('PATCH', '/patient/me', { token, body: { preferences: { theme: 'neon' } } });
+  assert.equal(badPref.status, 400);
+
+  const a1 = await call('POST', '/patient/addresses', { token, body: { label: 'Home', address: '12 Badu Street, Osu', lat: 5.556, lng: -0.18 } });
+  assert.equal(a1.status, 201, a1.error);
+  assert.equal(a1.addresses[0].isDefault, true); // first address becomes the default
+  const a2 = await call('POST', '/patient/addresses', { token, body: { label: 'Work', address: 'Airport City', lat: 5.6, lng: -0.17, isDefault: true } });
+  assert.equal(a2.addresses.find((a) => a.isDefault).label, 'Work');
+  assert.equal(a2.patient.address, 'Airport City');
+  const work = a2.addresses.find((a) => a.label === 'Work');
+  const del = await call('DELETE', `/patient/addresses/${work.id}`, { token });
+  assert.equal(del.addresses.length, 1);
+  assert.equal(del.addresses[0].isDefault, true);
+  assert.equal(del.patient.address, '12 Badu Street, Osu');
+});
+
+test('pharmacy brand colour, cover photo and portal preferences', async () => {
+  const token = S.ph;
+  const bad1 = await call('PATCH', '/pharmacy/me', { token, body: { brandColor: '#ff00ff' } });
+  assert.equal(bad1.status, 400);
+  const ok = await call('PATCH', '/pharmacy/me', { token, body: { brandColor: '#1d5fa5', preferences: { theme: 'dark' } } });
+  assert.equal(ok.status, 200, ok.error);
+  assert.equal(ok.pharmacy.brandColor, '#1d5fa5');
+  assert.equal(ok.pharmacy.preferences.theme, 'dark');
+  const png = await (await import('sharp')).default({ create: { width: 1600, height: 900, channels: 3, background: '#1d5fa5' } }).png().toBuffer();
+  const form = new FormData();
+  form.append('image', new Blob([png], { type: 'image/png' }), 'cover.png');
+  const cov = await call('POST', '/pharmacy/me/cover', { token, form });
+  assert.equal(cov.status, 200, cov.error);
+  assert.ok(cov.pharmacy.coverImageId);
+  const pub = await call('GET', `/pharmacies/${S.phId}`);
+  if (pub.status === 200) { assert.equal(pub.pharmacy.brandColor, '#1d5fa5'); assert.ok(pub.pharmacy.coverImageId); }
+  const rm = await call('DELETE', '/pharmacy/me/cover', { token });
+  assert.equal(rm.pharmacy.coverImageId, null);
+});

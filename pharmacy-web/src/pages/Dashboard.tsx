@@ -12,10 +12,11 @@ export default function Dashboard() {
   const s = data.stats;
   return (
     <>
-      <div className="row-between">
+      <div className="hero">
+        <span className="hero-mark"><Icon name="pill" size={220} /></span>
         <div>
-          <h2>Akwaaba, {pharmacy?.ownerName?.split(' ')[0] || pharmacy?.name} 👋</h2>
-          <p className="muted">Here's what's happening at {pharmacy?.name} today.</p>
+          <h2>Akwaaba, {pharmacy?.ownerName?.split(' ')[0] || pharmacy?.name}</h2>
+          <p>{s.pendingOrders ? `${s.pendingOrders} new order${s.pendingOrders > 1 ? 's are' : ' is'} waiting for you.` : `Here's what's happening at ${pharmacy?.name} today.`}</p>
         </div>
         <div className="row">
           <button className="btn btn-secondary" onClick={() => nav('/stock/import')}><Icon name="upload" size={18} /> Update stock</button>
@@ -59,7 +60,7 @@ export default function Dashboard() {
               <div className="list">
                 {data.lowStock.map((l: any) => (
                   <div className="list-item" key={l.id}>
-                    <span className="avatar">{l.name[0]}</span>
+                    <span className="avatar"><Icon name="pill" size={18} /></span>
                     <div className="grow"><strong>{l.name}</strong> <span className="muted small">{l.strength}</span></div>
                     <Badge>{l.quantity === 0 ? 'Out of stock' : 'Low stock'}</Badge>
                     <span className="muted small" style={{ width: 44, textAlign: 'right' }}>{l.quantity} left</span>

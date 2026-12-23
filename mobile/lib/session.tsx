@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import * as Location from 'expo-location';
 import { api, auth, type Patient, type PharmacySummary } from './api';
 import { getItem, setItem } from './storage';
+import { usePrefs } from './prefs';
 
 const CART_KEY = 'mf_cart';
 
@@ -45,6 +46,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [supportPhone, setSupportPhone] = useState<string | null>(null);
   const [cart, setCart] = useState<Cart>(null);
   const cartLoaded = useRef(false);
+  const { adopt, setSaver } = usePrefs();
+  // Preferences changed in Settings are saved on the account, so they follow the patient to a new phone.
+  useEffect(() => {
+    setSaver(patient ? (p) => api.patch('/patient/me', { preferences: p }) : null);
+  }, [patient, setSaver]);
 
   const refreshLocation = useCallback(async () => {
     try {
@@ -73,12 +79,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         try {
           const { patient: p } = await api.get('/patient/me');
           setPatient(p);
+          adopt(p.preferences);
           if (p.lat && p.lng) setCoords({ lat: p.lat, lng: p.lng, source: 'profile' });
         } catch { /* token expired */ }
       }
       setReady(true);
       refreshLocation();
     })();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refreshLocation]);
 
   const signIn = useCallback(async (token: string, p: Patient) => {
@@ -86,9 +94,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     await setItem('mf_last_phone', p.phone);
     setLastPhone(p.phone);
     setPatient(p);
+    adopt(p.preferences);
     if (p.lat && p.lng && coords.source === 'default') setCoords({ lat: p.lat, lng: p.lng, source: 'profile' });
     refreshLocation();
-  }, [coords.source, refreshLocation]);
+  }, [coords.source, refreshLocation, adopt]);
 
   const signOut = useCallback(async () => { await auth.set(null); setPatient(null); setCart(null); }, []);
 

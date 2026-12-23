@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { FlatList, Pressable, Text, TextInput, View } from 'react-native';
+import { FlatList, Pressable, View } from 'react-native';
+import { Text, TextInput } from '../../components/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
@@ -33,11 +34,11 @@ export default function Pharmacies() {
           <View style={{ gap: 12, marginBottom: 6 }}>
             <View style={s.rowBetween}>
               <Text style={s.h1}>Pharmacies</Text>
-              <Pressable onPress={refreshLocation} style={s.iconBtn} accessibilityLabel="Update my location"><Ionicons name="locate" size={20} color={colors.green} /></Pressable>
+              <Pressable onPress={refreshLocation} style={s.iconBtn} accessibilityLabel="Update my location"><Ionicons name="locate" size={20} color={colors.accent} /></Pressable>
             </View>
             <View style={s.inputWrap}>
               <Ionicons name="search" size={20} color={colors.muted} />
-              <TextInput value={text} onChangeText={setText} placeholder="Search by name or area" placeholderTextColor="#94a39b" style={s.input} />
+              <TextInput value={text} onChangeText={setText} placeholder="Search by name or area" placeholderTextColor={colors.placeholder} style={s.input} />
             </View>
             <View style={s.row}>
               <Chip label="Nearest first" active />

@@ -1,11 +1,12 @@
-import { Image, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
+import { Image, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
+import { Text } from './Text';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import MedicineIcon from './MedicineIcon';
 import { ProfilePic } from './Photo';
 import { imageUrl, type PharmacySummary, type StockLine } from '../lib/api';
 import { useSession } from '../lib/session';
-import { colors, coverColor, eta, font, km, money } from '../lib/theme';
+import { colors, coverColor, eta, font, fontScale, isDark, km, money } from '../lib/theme';
 
 /** Shortcuts on Home and Search. Each one searches the catalogue by category. */
 export const CATEGORIES: { label: string; q: string; icon: keyof typeof MaterialCommunityIcons.glyphMap; bg: string }[] = [
@@ -24,9 +25,9 @@ export function CategoryRail() {
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 14, paddingHorizontal: 18 }}>
       {CATEGORIES.map((c) => (
-        <Pressable key={c.label} onPress={() => router.push({ pathname: '/(tabs)/search', params: { q: c.q } })} style={{ width: 72, alignItems: 'center', gap: 6 }} accessibilityRole="button">
-          <View style={{ width: 64, height: 64, borderRadius: 22, backgroundColor: c.bg, alignItems: 'center', justifyContent: 'center' }}>
-            <MaterialCommunityIcons name={c.icon} size={30} color={colors.green} />
+        <Pressable key={c.label} onPress={() => router.push({ pathname: '/(tabs)/search', params: { q: c.q } })} style={{ width: Math.round(72 * Math.max(1, fontScale * 1.1)), alignItems: 'center', gap: 6 }} accessibilityRole="button">
+          <View style={{ width: 64, height: 64, borderRadius: 22, backgroundColor: isDark ? colors.tint : c.bg, alignItems: 'center', justifyContent: 'center' }}>
+            <MaterialCommunityIcons name={c.icon} size={30} color={colors.accent} />
           </View>
           <Text style={{ fontSize: 12, lineHeight: 15, fontFamily: font.semibold, color: colors.text, textAlign: 'center' }} numberOfLines={2}>{c.label}</Text>
         </Pressable>
@@ -53,7 +54,7 @@ export function MedicineTile({ line, pharmacy, width }: { line: StockLine; pharm
         {!out && (
           <Pressable onPress={add} hitSlop={8} accessibilityLabel={`Add ${line.medicine.name} to cart`}
             style={{ position: 'absolute', right: 8, bottom: 8, height: 36, minWidth: 36, paddingHorizontal: inCart ? 10 : 0, borderRadius: 18, backgroundColor: inCart ? colors.green : '#fff', alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 4, shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 3 }}>
-            {inCart ? <Text style={{ color: '#fff', fontFamily: font.heavy, fontSize: 14 }}>{inCart}</Text> : <Ionicons name="add" size={22} color={colors.green} />}
+            {inCart ? <Text style={{ color: '#fff', fontFamily: font.heavy, fontSize: 14 }}>{inCart}</Text> : <Ionicons name="add" size={22} color={colors.accent} />}
           </Pressable>
         )}
       </View>
@@ -74,21 +75,21 @@ function Tag({ text, bg, fg }: { text: string; bg: string; fg: string }) {
 export function PharmacyCard({ p, width }: { p: PharmacySummary; width?: number }) {
   const router = useRouter();
   const time = p.offersDelivery ? eta(p.distanceKm) : null;
-  const logo = imageUrl(p.logoImageId);
+  const cover = imageUrl(p.coverImageId);
   return (
     <Pressable onPress={() => router.push(`/pharmacy/${p.id}`)} style={{ width, gap: 10 }} accessibilityRole="button">
-      <View style={{ height: 128, borderRadius: 20, backgroundColor: coverColor(p.id), overflow: 'hidden' }}>
-        {logo
-          ? <Image source={{ uri: logo }} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0.9 }} resizeMode="cover" blurRadius={0} />
+      <View style={{ height: 128, borderRadius: 20, backgroundColor: p.brandColor || coverColor(p.id), overflow: 'hidden' }}>
+        {cover
+          ? <Image source={{ uri: cover }} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }} resizeMode="cover" accessibilityLabel={`${p.name} cover photo`} />
           : <CoverPattern />}
         {time && (
-          <View style={{ position: 'absolute', right: 10, bottom: 10, backgroundColor: '#fff', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5, flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+          <View style={{ position: 'absolute', right: 10, bottom: 10, backgroundColor: colors.surface, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5, flexDirection: 'row', alignItems: 'center', gap: 4 }}>
             <Ionicons name="time-outline" size={13} color={colors.text} />
             <Text style={{ fontSize: 12, fontFamily: font.bold, color: colors.text }}>{time}</Text>
           </View>
         )}
         {!p.offersDelivery && (
-          <View style={{ position: 'absolute', right: 10, bottom: 10, backgroundColor: '#fff', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5 }}>
+          <View style={{ position: 'absolute', right: 10, bottom: 10, backgroundColor: colors.surface, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5 }}>
             <Text style={{ fontSize: 12, fontFamily: font.bold, color: colors.text }}>Pickup</Text>
           </View>
         )}
