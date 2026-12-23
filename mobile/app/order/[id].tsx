@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
-import { Linking, ScrollView, Text, View } from 'react-native';
+import { Linking, ScrollView, View } from 'react-native';
+import { Text } from '../../components/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -98,7 +99,7 @@ export default function OrderScreen() {
             <View key={i.medicineId} style={s.rowBetween}><View style={[s.row, { flex: 1 }]}><MedicineIcon name={i.name} imageId={i.imageId} size={36} /><Text style={[s.body, { flex: 1 }]}>{i.name} {i.strength} × {i.quantity}</Text></View><Text style={s.body}>{money(i.unitPrice * i.quantity)}</Text></View>
           ))}
           {o.deliveryFee > 0 && <View style={s.rowBetween}><Text style={s.muted}>Delivery fee</Text><Text style={s.body}>{money(o.deliveryFee)}</Text></View>}
-          <View style={s.rowBetween}><Text style={s.h3}>Total</Text><Text style={[s.h3, { color: colors.green }]}>{money(o.total)}</Text></View>
+          <View style={s.rowBetween}><Text style={s.h3}>Total</Text><Text style={[s.h3, { color: colors.accent }]}>{money(o.total)}</Text></View>
         </Card>
 
         {o.canCancel && <Button title="Cancel order" variant="danger" icon="close" onPress={cancel} />}

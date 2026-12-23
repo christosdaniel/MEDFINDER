@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { FlatList, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { FlatList, Pressable, ScrollView, View } from 'react-native';
+import { Text, TextInput } from '../../components/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -9,7 +10,7 @@ import { Badge, Chip, Empty, Loading, s } from '../../components/ui';
 import MedicineIcon from '../../components/MedicineIcon';
 import { api, type MedicineSummary, type PharmacySummary } from '../../lib/api';
 import { useSession } from '../../lib/session';
-import { colors, money, font } from '../../lib/theme';
+import { colors, isDark, money, font } from '../../lib/theme';
 
 export default function Search() {
   const router = useRouter();
@@ -45,11 +46,11 @@ export default function Search() {
 
   return (
     <SafeAreaView style={s.screen} edges={['top']}>
-      <View style={{ padding: 18, paddingBottom: 14, gap: 14, backgroundColor: '#fff' }}>
+      <View style={{ padding: 18, paddingBottom: 14, gap: 14, backgroundColor: colors.surface }}>
         <Text style={s.h1}>Search</Text>
         <View style={[s.inputWrap, { backgroundColor: colors.tint2 }]}>
           <Ionicons name="search" size={20} color={colors.muted} />
-          <TextInput autoFocus={!params.q} value={text} onChangeText={setText} placeholder={mode === 'medicine' ? 'e.g. Paracetamol, Coartem' : 'Pharmacy name or area'} placeholderTextColor="#94a39b" style={s.input} returnKeyType="search" autoCorrect={false} />
+          <TextInput autoFocus={!params.q} value={text} onChangeText={setText} placeholder={mode === 'medicine' ? 'e.g. Paracetamol, Coartem' : 'Pharmacy name or area'} placeholderTextColor={colors.placeholder} style={s.input} returnKeyType="search" autoCorrect={false} />
           {!!text && <Pressable onPress={() => setText('')}><Ionicons name="close-circle" size={20} color={colors.muted} /></Pressable>}
         </View>
         <View style={s.row}>
@@ -74,9 +75,9 @@ export default function Search() {
             <Text style={s.h2}>Browse by need</Text>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
               {CATEGORIES.map((c) => (
-                <Pressable key={c.label} onPress={() => { setMode('medicine'); setText(c.q); }} style={{ width: '48%', flexGrow: 1, height: 84, borderRadius: 20, backgroundColor: c.bg, padding: 14, justifyContent: 'space-between', overflow: 'hidden' }}>
+                <Pressable key={c.label} onPress={() => { setMode('medicine'); setText(c.q); }} style={{ width: '48%', flexGrow: 1, height: 84, borderRadius: 20, backgroundColor: isDark ? colors.tint : c.bg, padding: 14, justifyContent: 'space-between', overflow: 'hidden' }}>
                   <Text style={{ fontFamily: font.bold, fontSize: 15, color: colors.text }}>{c.label}</Text>
-                  <MaterialCommunityIcons name={c.icon} size={54} color={colors.green} style={{ position: 'absolute', right: -4, bottom: -8, opacity: 0.22 }} />
+                  <MaterialCommunityIcons name={c.icon} size={54} color={colors.accent} style={{ position: 'absolute', right: -4, bottom: -8, opacity: 0.22 }} />
                 </Pressable>
               ))}
             </View>
@@ -97,7 +98,7 @@ export default function Search() {
                 {m.requiresPrescription && <Badge label="Prescription needed" tone="blue" />}
               </View>
               <View style={{ alignItems: 'flex-end', gap: 4 }}>
-                {m.pharmacies ? (<><Text style={{ fontFamily: font.heavy, color: colors.green }}>{money(m.minPrice)}</Text><Text style={[s.muted, { fontSize: 12 }]}>{m.pharmacies} pharmac{m.pharmacies === 1 ? 'y' : 'ies'}</Text></>) : <Badge label="Out of stock" />}
+                {m.pharmacies ? (<><Text style={{ fontFamily: font.heavy, color: colors.accent }}>{money(m.minPrice)}</Text><Text style={[s.muted, { fontSize: 12 }]}>{m.pharmacies} pharmac{m.pharmacies === 1 ? 'y' : 'ies'}</Text></>) : <Badge label="Out of stock" />}
               </View>
             </Pressable>
           )}

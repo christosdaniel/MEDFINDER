@@ -12,6 +12,7 @@ import { loadOrder, loadOrders, serializeOrder, nextStatuses, ORDER_STATUS_TEXT 
 import { imageUpload, saveImage, copyImage, deleteImage } from '../lib/images.js';
 import { suggestPhotos, importPhoto, enqueuePhotoLookup, creditText } from '../lib/photoLookup.js';
 import { stockLabel } from './public.js';
+import { mergePrefs, readPrefs, PHARMACY_PREFS, BRAND_COLORS } from '../lib/preferences.js';
 
 const r = Router();
 export const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 25 * 1024 * 1024 } });
@@ -45,6 +46,9 @@ export function pharmacyProfile(p) {
     createdAt: p.created_at,
     approvedAt: p.approved_at,
     logoImageId: p.logo_image_id ?? null,
+    coverImageId: p.cover_image_id ?? null,
+    brandColor: p.brand_color ?? null,
+    preferences: readPrefs(p.preferences, PHARMACY_PREFS),
   };
 }
 
@@ -133,6 +137,13 @@ r.patch('/me', async (req, res) => {
   if (body.whatsapp) body.whatsapp = normalizePhone(body.whatsapp);
   const v = validate(body, profileRules);
   const current = await me(req);
+  const prefs = mergePrefs(readPrefs(current.preferences, PHARMACY_PREFS), req.body.preferences, PHARMACY_PREFS);
+  if (prefs) await db.run('UPDATE pharmacies SET preferences = ?::jsonb WHERE id = ?', JSON.stringify(prefs), req.user.id);
+  if (req.body.brandColor !== undefined) {
+    const c = req.body.brandColor;
+    if (c !== null && !Object.values(BRAND_COLORS).includes(c)) throw bad('Pick one of the brand colours offered');
+    await db.run('UPDATE pharmacies SET brand_color = ? WHERE id = ?', c, req.user.id);
+  }
   // Changing the name or licence of an approved pharmacy sends it back for review.
   const sensitive = current.approval_status === 'approved' &&
     ((v.name && v.name !== current.name) || (v.licenseNumber && v.licenseNumber !== current.license_number));
@@ -160,6 +171,20 @@ r.delete('/me/logo', async (req, res) => {
   const p = await me(req);
   await deleteImage(p.logo_image_id);
   (await db.run('UPDATE pharmacies SET logo_image_id = NULL WHERE id = ?', p.id));
+  res.json({ pharmacy: pharmacyProfile(await me(req)) });
+});
+
+// ---------- Cover photo (wide picture at the top of the pharmacy's page) ----------
+r.post('/me/cover', imageUpload.single('image'), async (req, res) => {
+  const p = await me(req);
+  const id = await saveImage(req.file, 'pharmacy_cover', p.id, { preset: 'cover', oldId: p.cover_image_id });
+  await db.run('UPDATE pharmacies SET cover_image_id = ? WHERE id = ?', id, p.id);
+  res.json({ pharmacy: pharmacyProfile(await me(req)) });
+});
+r.delete('/me/cover', async (req, res) => {
+  const p = await me(req);
+  await deleteImage(p.cover_image_id);
+  await db.run('UPDATE pharmacies SET cover_image_id = NULL WHERE id = ?', p.id);
   res.json({ pharmacy: pharmacyProfile(await me(req)) });
 });
 

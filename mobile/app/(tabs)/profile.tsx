@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { ActivityIndicator, Alert, Linking, Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Linking, Platform, Pressable, ScrollView, View } from 'react-native';
+import { Text } from '../../components/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
@@ -43,7 +44,9 @@ export default function Profile() {
   };
 
   const items: [keyof typeof Ionicons.glyphMap, string, () => void][] = [
-    ['person-outline', 'Edit profile & address', () => router.push('/edit-profile')],
+    ['person-outline', 'Edit profile', () => router.push('/edit-profile')],
+    ['location-outline', 'Saved addresses', () => router.push('/addresses')],
+    ['color-palette-outline', 'Appearance & preferences', () => router.push('/settings')],
     ['bag-handle-outline', 'My orders', () => router.push('/(tabs)/orders')],
     ['notifications-outline', 'Notifications & restock alerts', () => router.push('/notifications')],
     ['flag-outline', 'Report a problem with a pharmacy', () => router.push('/report')],
@@ -57,7 +60,7 @@ export default function Profile() {
         <Card style={[s.row, { gap: 14 }]}>
           <Pressable onPress={changePhoto} accessibilityLabel="Change profile picture">
             <ProfilePic imageId={patient.avatarImageId} label={patient.firstName} size={66} />
-            <View style={{ position: 'absolute', right: -2, bottom: -2, width: 26, height: 26, borderRadius: 13, backgroundColor: colors.green, borderWidth: 2, borderColor: '#fff', alignItems: 'center', justifyContent: 'center' }}>
+            <View style={{ position: 'absolute', right: -2, bottom: -2, width: 26, height: 26, borderRadius: 13, backgroundColor: colors.green, borderWidth: 2, borderColor: colors.surface, alignItems: 'center', justifyContent: 'center' }}>
               {uploading ? <ActivityIndicator size="small" color="#fff" /> : <Ionicons name="camera" size={13} color="#fff" />}
             </View>
           </Pressable>

@@ -92,11 +92,13 @@ export const api = {
 export type Patient = {
   id: number; firstName: string; lastName: string; phone: string; email: string | null; age: number | null;
   address: string | null; lat: number | null; lng: number | null; phoneVerified: boolean; createdAt: string; avatarImageId: number | null;
+  preferences?: Partial<import('./prefs').Prefs>;
 };
+export type SavedAddress = { id: number; label: string; address: string; lat: number | null; lng: number | null; isDefault: boolean };
 export type PharmacySummary = {
   id: number; name: string; address: string; area: string | null; city: string; region: string; phone: string; whatsapp: string | null;
   lat: number | null; lng: number | null; bio: string | null; openingHours: string | null; offersDelivery: boolean; deliveryFee: number;
-  distanceKm: number | null; logoImageId: number | null;
+  distanceKm: number | null; logoImageId: number | null; coverImageId?: number | null; brandColor?: string | null;
 };
 export type MedicineSummary = {
   id: number; name: string; strength: string; form: string | null; category: string | null;

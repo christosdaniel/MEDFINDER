@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, Text, View, useWindowDimensions } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, View, useWindowDimensions } from 'react-native';
+import { Text } from '../../components/Text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useFocusEffect, useRouter } from 'expo-router';
@@ -49,9 +50,9 @@ export default function HomeScreen() {
                 <Ionicons name="chevron-down" size={16} color="#fff" />
               </View>
             </Pressable>
-            <Pressable onPress={() => router.push('/notifications')} style={hdrBtn} accessibilityLabel="Notifications">
+            <Pressable onPress={() => router.push('/notifications')} style={hdrBtn()} accessibilityLabel="Notifications">
               <Ionicons name="notifications-outline" size={22} color="#fff" />
-              {unread > 0 && <View style={dot}><Text style={{ color: colors.green, fontSize: 10, fontFamily: font.heavy }}>{unread > 9 ? '9+' : unread}</Text></View>}
+              {unread > 0 && <View style={dot()}><Text style={{ color: colors.accent, fontSize: 10, fontFamily: font.heavy }}>{unread > 9 ? '9+' : unread}</Text></View>}
             </Pressable>
             <Pressable onPress={() => router.push('/(tabs)/profile')} accessibilityLabel="Profile">
               <ProfilePic imageId={patient?.avatarImageId} label={patient?.firstName || '?'} size={42} />
@@ -61,8 +62,8 @@ export default function HomeScreen() {
             What do you need today{patient?.firstName ? `, ${patient.firstName}` : ''}?
           </Text>
           <Pressable onPress={() => router.push('/(tabs)/search')} accessibilityRole="search"
-            style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#fff', borderRadius: 999, paddingHorizontal: 18, paddingVertical: 15 }}>
-            <Ionicons name="search" size={20} color={colors.green} />
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.surface, borderRadius: 999, paddingHorizontal: 18, paddingVertical: 15 }}>
+            <Ionicons name="search" size={20} color={colors.accent} />
             <Text style={{ color: colors.muted, fontSize: 16, fontFamily: font.medium, flex: 1 }}>Search medicines or pharmacies</Text>
           </Pressable>
         </View>
@@ -134,7 +135,7 @@ function Rail({ title, action, onAction, snap, children }: { title: string; acti
     <View style={{ gap: 14 }}>
       <View style={[s.rowBetween, { paddingHorizontal: 18 }]}>
         <Text style={s.h2}>{title}</Text>
-        {action && <Pressable onPress={onAction} hitSlop={8} style={{ backgroundColor: colors.tint2, width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' }} accessibilityLabel={`${action}: ${title}`}><Ionicons name="arrow-forward" size={18} color={colors.green} /></Pressable>}
+        {action && <Pressable onPress={onAction} hitSlop={8} style={{ backgroundColor: colors.tint2, width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' }} accessibilityLabel={`${action}: ${title}`}><Ionicons name="arrow-forward" size={18} color={colors.accent} /></Pressable>}
       </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} snapToInterval={snap} decelerationRate={snap ? 'fast' : 'normal'} contentContainerStyle={{ gap: snap ? 16 : 12, paddingHorizontal: 18 }}>
         {children}
@@ -153,5 +154,5 @@ function Banner({ width, bg, fg, sub, icon, title, body, onPress }: { width: num
   );
 }
 
-const hdrBtn = { width: 42, height: 42, borderRadius: 21, backgroundColor: 'rgba(255,255,255,0.12)', alignItems: 'center' as const, justifyContent: 'center' as const };
-const dot = { position: 'absolute' as const, top: 5, right: 5, minWidth: 16, height: 16, borderRadius: 8, backgroundColor: colors.sun, alignItems: 'center' as const, justifyContent: 'center' as const, paddingHorizontal: 3 };
+const hdrBtn = () => ({ width: 42, height: 42, borderRadius: 21, backgroundColor: 'rgba(255,255,255,0.12)', alignItems: 'center' as const, justifyContent: 'center' as const });
+const dot = () => ({ position: 'absolute' as const, top: 5, right: 5, minWidth: 16, height: 16, borderRadius: 8, backgroundColor: colors.sun, alignItems: 'center' as const, justifyContent: 'center' as const, paddingHorizontal: 3 });

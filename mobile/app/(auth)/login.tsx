@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
+import { Text } from '../../components/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Button, ErrorBox, Header, Input, s } from '../../components/ui';
@@ -32,7 +33,7 @@ export default function Login() {
   };
 
   return (
-    <SafeAreaView style={[s.screen, { backgroundColor: '#fff' }]} edges={['top', 'bottom']}>
+    <SafeAreaView style={[s.screen, { backgroundColor: colors.surface }]} edges={['top', 'bottom']}>
       <Header title="" />
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
         <ScrollView contentContainerStyle={[s.pad, { paddingTop: 8 }]} keyboardShouldPersistTaps="handled">

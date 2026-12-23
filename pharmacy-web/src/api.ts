@@ -10,6 +10,8 @@ export type Pharmacy = {
   approvalStatus: 'pending' | 'approved' | 'rejected' | 'suspended'; rejectionReason: string | null;
   subscriptionStatus: 'trial' | 'active' | 'expired'; subscriptionExpiresAt: string | null;
   lastSyncAt: string | null; createdAt: string; approvedAt: string | null; logoImageId: number | null;
+  coverImageId: number | null; brandColor: string | null;
+  preferences: Partial<import('./appearance').Appearance>;
 };
 
 export type InventoryItem = {

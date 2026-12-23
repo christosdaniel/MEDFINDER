@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { Pressable, Text, TextInput, View } from 'react-native';
+import { Pressable, View } from 'react-native';
+import { TextInput as RNTextInput } from 'react-native';
+import { Text, TextInput } from '../../components/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Button, ErrorBox, Header, s } from '../../components/ui';
@@ -16,7 +18,7 @@ export default function Verify() {
   const [busy, setBusy] = useState(false);
   const [wait, setWait] = useState(30);
   const [hint, setHint] = useState(devOtp || '');
-  const input = useRef<ComponentRef<typeof TextInput>>(null);
+  const input = useRef<ComponentRef<typeof RNTextInput>>(null);
 
   useEffect(() => { const t = setInterval(() => setWait((w) => (w > 0 ? w - 1 : 0)), 1000); return () => clearInterval(t); }, []);
 
@@ -33,7 +35,7 @@ export default function Verify() {
   };
 
   return (
-    <SafeAreaView style={[s.screen, { backgroundColor: '#fff' }]}>
+    <SafeAreaView style={[s.screen, { backgroundColor: colors.surface }]}>
       <Header title="" />
       <View style={s.pad}>
         <View style={{ gap: 6 }}>

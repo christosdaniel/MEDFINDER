@@ -11,6 +11,7 @@ const PATHS: Record<string, ReactNode> = {
   arrow: <path d="m9 18 6-6-6-6" />,
   back: <path d="m15 18-6-6 6-6" />,
   check: <path d="m5 12 4 4L19 6" />,
+  store: (<><path d="M4 9 5.5 4h13L20 9" /><path d="M4 9h16v1.5a3 3 0 0 1-5.3 1.9 3 3 0 0 1-5.4 0A3 3 0 0 1 4 10.5V9Z" /><path d="M5.5 13v7h13v-7M10 20v-4h4v4" /></>),
   phone: <path d="M7 3H4a1 1 0 0 0-1 1c0 9.4 7.6 17 17 17a1 1 0 0 0 1-1v-3l-5-2-2 2c-3-1.2-5.8-4-7-7l2-2-2-5Z" />,
   clock: (<><circle cx="12" cy="12" r="9" /><path d="M12 7v6l4 2" /></>),
   truck: (<><path d="M3 6h11v11H3zM14 10h4l3 3v4h-7" /><circle cx="7" cy="18" r="2" /><circle cx="18" cy="18" r="2" /></>),

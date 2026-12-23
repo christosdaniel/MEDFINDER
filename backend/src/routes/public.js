@@ -51,6 +51,8 @@ export function publicPharmacy(p, here) {
     offersDelivery: !!p.offers_delivery,
     deliveryFee: p.delivery_fee,
     logoImageId: p.logo_image_id ?? null,
+    coverImageId: p.cover_image_id ?? null,
+    brandColor: p.brand_color ?? null,
     distanceKm: here ? distanceKm(here.lat, here.lng, p.lat, p.lng) : null,
   };
 }

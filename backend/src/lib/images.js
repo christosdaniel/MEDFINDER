@@ -16,6 +16,7 @@ export const imageUpload = multer({
 const PRESETS = {
   square: { width: 512, height: 512, fit: 'cover' },       // logos and profile photos
   product: { width: 900, height: 900, fit: 'inside' },     // medicine photos keep their shape
+  cover: { width: 1200, height: 520, fit: 'cover' },        // pharmacy cover photo (wide)
 };
 
 /** Resize + store an uploaded image, returning the new image id. Replaces `oldId` if given. */
