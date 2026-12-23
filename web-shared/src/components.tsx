@@ -139,7 +139,7 @@ export const Spinner = ({ label = 'Loading…' }: { label?: string }) => (
 
 export function Stat({ label, value, icon, tone = 'green', sub }: { label: string; value: ReactNode; icon: string; tone?: string; sub?: ReactNode }) {
   return (
-    <div className="card stat">
+    <div className={`card stat stat-${tone}`}>
       <span className={`stat-icon tone-${tone}`}><Icon name={icon} /></span>
       <div>
         <p className="muted">{label}</p>
@@ -251,11 +251,11 @@ export function NotificationBell({ load, markRead, onOpenItem, timeAgo }: {
 }
 
 /** Picture with a coloured-letter fallback. `round` for people, square-ish for things. */
-export function Thumb({ src, label, size = 40, round = false }: { src?: string | null; label: string; size?: number; round?: boolean }) {
+export function Thumb({ src, label, size = 40, round = false, icon }: { src?: string | null; label: string; size?: number; round?: boolean; icon?: string }) {
   const [failed, setFailed] = useState(false);
   const style = { width: size, height: size, borderRadius: round ? '50%' : Math.round(size * 0.25), flexShrink: 0 } as const;
   if (src && !failed) return <img src={src} alt={label} onError={() => setFailed(true)} style={{ ...style, objectFit: 'cover', background: '#fff', border: '1px solid var(--line)' }} />;
-  return <span className="avatar" style={{ ...style, fontSize: Math.round(size * 0.42) }} aria-label={label}>{(label || '?').trim()[0]?.toUpperCase()}</span>;
+  return <span className="avatar" style={{ ...style, fontSize: Math.round(size * 0.42) }} aria-label={label}>{icon ? <Icon name={icon} size={Math.round(size * 0.5)} /> : (label || '?').trim()[0]?.toUpperCase()}</span>;
 }
 
 /**

@@ -140,7 +140,7 @@ function OrderDrawer({ id, onClose, onChanged }: { id: number; onClose: () => vo
             <div>
               <h3>Medicines</h3>
               {o.items.map((i) => (
-                <div className="item-line" key={i.medicineId} style={{ alignItems: 'center' }}><span className="row" style={{ gap: 10 }}><Thumb src={imageUrl(i.imageId)} label={i.name} size={36} />{i.name} {i.strength} <span className="muted">× {i.quantity}</span></span><span>{money(i.unitPrice * i.quantity)}</span></div>
+                <div className="item-line" key={i.medicineId} style={{ alignItems: 'center' }}><span className="row" style={{ gap: 10 }}><Thumb src={imageUrl(i.imageId)} label={i.name} size={36} icon="pill" />{i.name} {i.strength} <span className="muted">× {i.quantity}</span></span><span>{money(i.unitPrice * i.quantity)}</span></div>
               ))}
               {o.deliveryFee > 0 && <div className="item-line"><span className="muted">Delivery fee</span><span>{money(o.deliveryFee)}</span></div>}
               <div className="total-line"><span>Total to collect</span><span>{money(o.total)}</span></div>

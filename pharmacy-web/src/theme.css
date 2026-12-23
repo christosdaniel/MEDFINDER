@@ -1,0 +1,134 @@
+/* MedFinder for Pharmacies: the same look as the patient app.
+   Everything is scoped to html.ph so the admin console keeps its own style. */
+@import '@fontsource/figtree/latin-400.css';
+@import '@fontsource/figtree/latin-500.css';
+@import '@fontsource/figtree/latin-600.css';
+@import '@fontsource/figtree/latin-700.css';
+@import '@fontsource/figtree/latin-800.css';
+
+html.ph {
+  --tint: #e3f4ea;
+  --tint2: #f2f8f4;
+  --bg: #f2f8f4;
+  --text: #13231b;
+  --muted: #6b7a72;
+  --line: #e6ece8;
+  --sun: #f4b740;
+  --sun-bg: #fff4dc;
+  --amber: #fff4dc;
+  --amber-text: #8a5a00;
+  --red: #d14b2c;
+  --red-bg: #fdece7;
+  --radius: 22px;
+  --shadow: 0 12px 40px rgba(11, 74, 46, 0.10);
+  font-family: Figtree, system-ui, sans-serif;
+}
+.ph body, .ph #root { background: var(--bg); }
+.ph h1 { font-weight: 800; letter-spacing: -0.02em; }
+.ph h2 { font-weight: 800; letter-spacing: -0.015em; }
+.ph h3 { font-weight: 700; font-size: 17px; }
+.ph :focus-visible { outline: 3px solid rgba(35, 164, 85, .45); outline-offset: 2px; }
+
+/* Buttons: pills */
+.ph .btn { border-radius: 999px; padding: 11px 20px; font-weight: 700; font-size: 14px; }
+.ph .btn-sm { padding: 7px 14px; font-size: 13px; border-radius: 999px; }
+.ph .btn-secondary { background: var(--tint); border-color: transparent; color: var(--green); }
+.ph .btn-secondary:hover:not(:disabled) { background: #d3ecdd; border-color: transparent; }
+.ph .btn-ghost { color: var(--green); }
+.ph .btn-danger { border-color: transparent; }
+.ph .icon-btn { border-radius: 999px; width: 40px; height: 40px; background: var(--tint2); color: var(--green); }
+.ph .icon-btn:hover { background: var(--tint); }
+.ph .dot { background: var(--sun); color: var(--green); top: 0; right: 0; }
+
+/* Inputs: soft mint fields */
+.ph .input, .ph .field input:not([type=checkbox]):not([type=radio]):not([type=file]), .ph .field select, .ph .field textarea {
+  background: var(--tint2); border: 1.5px solid transparent; border-radius: 14px; padding: 12px 14px;
+}
+.ph .input:focus, .ph .field input:focus, .ph .field select:focus, .ph .field textarea:focus { background: #fff; border-color: var(--green2); box-shadow: 0 0 0 4px rgba(35, 164, 85, .12); }
+.ph .field-label { font-weight: 700; }
+.ph .table input.input { background: var(--tint2); border-radius: 10px; padding: 7px 10px; }
+.ph .search input { border-radius: 999px !important; }
+
+/* Sidebar: forest green, like the app's header */
+.ph .sidebar { background: var(--green); border-right: 0; padding: 22px 14px; }
+.ph .sidebar .logo { color: #fff; }
+.ph .sidebar .logo-mark { border-radius: 12px; }
+.ph .sidebar .logo-text b { color: #7fd8a1; }
+.ph .sidebar .logo-text small { color: #9fd0b2; text-transform: none; letter-spacing: 0; font-size: 12px; }
+.ph .nav-link { color: #cfe8d8; font-weight: 600; font-size: 15px; border-radius: 999px; padding: 11px 14px; }
+.ph .nav-link:hover { background: rgba(255,255,255,.08); color: #fff; }
+.ph .nav-link.active { background: #fff; color: var(--green); font-weight: 700; }
+.ph .nav-link .count { background: var(--sun); color: var(--green); font-weight: 800; }
+.ph .sidebar-foot { border-top-color: rgba(255,255,255,.12); color: #fff; }
+.ph .sidebar-foot .badge { background: rgba(255,255,255,.14); color: #fff; }
+
+/* Top bar and page */
+.ph .topbar { background: rgba(242, 248, 244, .9); border-bottom: 0; height: 76px; }
+.ph .topbar h1 { font-size: 24px; }
+.ph .content { gap: 22px; }
+
+/* Cards: white on mint, no outlines */
+.ph .card { border: 0; border-radius: var(--radius); box-shadow: 0 1px 2px rgba(11,74,46,.04), 0 6px 24px rgba(11,74,46,.05); }
+.ph .card.flush .card-head { padding: 18px 22px 0; }
+.ph .stat { border-radius: 22px; box-shadow: none; }
+.ph .stat-icon { border-radius: 999px; width: 44px; height: 44px; background: #fff; }
+.ph .stat h2 { font-size: 28px; }
+.ph .stat p.muted { font-weight: 600; color: inherit; opacity: .8; }
+.ph .stat.stat-green { background: var(--tint); color: var(--green); }
+.ph .stat.stat-amber { background: var(--sun-bg); color: var(--amber-text); }
+.ph .stat.stat-red { background: var(--red-bg); color: var(--red); }
+.ph .stat.stat-blue { background: var(--blue-bg); color: var(--blue); }
+.ph .stat .stat-sub { color: inherit; opacity: .75; }
+
+/* Tables: sentence-case headers, roomier rows */
+.ph .table th { text-transform: none; letter-spacing: 0; font-size: 13px; font-weight: 700; background: transparent; padding: 14px 18px; }
+.ph .table td { padding: 14px 18px; }
+.ph .table tbody tr.clickable:hover { background: var(--tint2); }
+
+/* Tabs: pill chips */
+.ph .tabs { background: transparent; padding: 0; gap: 8px; }
+.ph .tabs button { background: #fff; border-radius: 999px; padding: 9px 16px; font-weight: 700; color: var(--text); box-shadow: 0 1px 2px rgba(11,74,46,.06); }
+.ph .tabs button.active { background: var(--green); color: #fff; box-shadow: none; }
+.ph .tabs button.active .count { background: rgba(255,255,255,.2); color: #fff; }
+
+/* Badges, banners, boxes */
+.ph .badge { font-weight: 700; }
+.ph .banner { border-radius: 22px; padding: 18px 22px; }
+.ph .banner.green { background: var(--sun-bg); color: var(--text); }
+.ph .error-box, .ph .info-box, .ph .warn-box { border-radius: 14px; }
+.ph .dropzone { border-radius: 22px; border-color: #c9e3d3; }
+.ph .avatar { border-radius: 14px; }
+
+/* Drawer, modal, toasts */
+.ph .drawer { border-radius: 28px 0 0 28px; }
+.ph .drawer-head { border-bottom: 0; padding: 22px 24px 8px; }
+.ph .modal { border-radius: 28px; }
+.ph .modal-head { border-bottom: 0; }
+.ph .toast { border-radius: 999px; padding: 12px 20px; }
+.ph .bar { border-radius: 10px 10px 4px 4px; background: var(--green2); }
+
+/* Dashboard greeting: the green header from the app */
+.ph .hero { background: var(--green); color: #fff; border-radius: 28px; padding: 28px 30px; display: flex; gap: 20px; align-items: center; justify-content: space-between; flex-wrap: wrap; position: relative; overflow: hidden; }
+.ph .hero h2 { font-size: 30px; line-height: 1.1; }
+.ph .hero p { color: #bfe3cd; margin-top: 6px; font-weight: 500; }
+.ph .hero .btn-secondary { background: rgba(255,255,255,.12); color: #fff; }
+.ph .hero .btn-secondary:hover:not(:disabled) { background: rgba(255,255,255,.2); }
+.ph .hero .btn-primary { background: #fff; color: var(--green); }
+.ph .hero .btn-primary:hover:not(:disabled) { background: var(--tint); }
+.ph .hero-mark { position: absolute; right: 260px; bottom: -40px; opacity: .07; pointer-events: none; }
+
+/* Sign-in: green stage with scattered packs, like the app's welcome */
+.ph .auth-aside { background: var(--green); }
+.ph .auth-aside::after { display: none; }
+.ph .auth-aside .logo-box { border-radius: 999px; padding: 8px 20px; }
+.ph .auth-aside h1 { font-size: 42px; letter-spacing: -0.03em; }
+.ph .auth-points span { border-radius: 999px; background: rgba(255,255,255,.12); }
+.ph .packs { position: absolute; inset: 0; pointer-events: none; }
+.ph .packs i { position: absolute; display: grid; place-items: center; color: var(--green); border-radius: 30%; opacity: .95; }
+.ph .auth-main { background: #fff; }
+
+@media (max-width: 900px) {
+  .ph .hero { padding: 22px; }
+  .ph .hero h2 { font-size: 24px; }
+  .ph .hero-mark { display: none; }
+}

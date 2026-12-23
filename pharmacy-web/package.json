@@ -10,6 +10,7 @@
     "preview": "vite preview --port 5173"
   },
   "dependencies": {
+    "@fontsource/figtree": "^5.3.1",
     "@medfinder/web-shared": "^1.0.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

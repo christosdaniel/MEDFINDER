@@ -6,12 +6,25 @@ import LocationPicker from '../components/LocationPicker';
 
 const REGIONS = ['Greater Accra', 'Ashanti', 'Western', 'Central', 'Eastern', 'Volta', 'Northern', 'Upper East', 'Upper West', 'Bono', 'Bono East', 'Ahafo', 'Western North', 'Oti', 'Savannah', 'North East'];
 
+// Pack tiles scattered over the green side: [icon, right, top, size, tilt, colour]
+const PACKS: [string, string, string, number, number, string][] = [
+  ['pill', '7%', '7%', 92, 10, '#e3f4ea'],
+  ['box', '27%', '4%', 66, -8, '#fff4dc'],
+  ['bag', '44%', '11%', 52, -14, '#e8f1fb'],
+  ['pill', '20%', '19%', 48, 18, '#fdece7'],
+];
+
 export default function AuthPage() {
   const [mode, setMode] = useState<'login' | 'register'>('login');
   return (
     <div className="auth">
       <aside className="auth-aside">
-        <div className="logo-box"><img src={`${import.meta.env.BASE_URL}logo.png`} alt="MedFinder - Find medicine, save time and stay healthy." /></div>
+        <div className="packs" aria-hidden>
+          {PACKS.map(([icon, x, y, size, rot, bg], i) => (
+            <i key={i} style={{ right: x, top: y, width: size, height: size, background: bg, transform: `rotate(${rot}deg)` }}><Icon name={icon} size={size * 0.46} /></i>
+          ))}
+        </div>
+        <div className="logo-box" style={{ position: 'relative', zIndex: 1 }}><img src={`${import.meta.env.BASE_URL}logo.png`} alt="MedFinder - Find medicine, save time and stay healthy." /></div>
         <div style={{ position: 'relative', zIndex: 1 }}>
           <h1>Reach patients looking for your medicines.</h1>
           <p>List your pharmacy on MedFinder Ghana. Patients nearby see your stock and prices, and order for pickup or delivery.</p>
