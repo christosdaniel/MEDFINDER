@@ -71,6 +71,20 @@ export default function HomeScreen() {
         <View style={{ gap: 28, paddingTop: 20 }}>
           <CategoryRail />
 
+          {features.health_assistant && (
+            <Pressable onPress={() => router.push('/assistant')} accessibilityRole="button" accessibilityLabel="Ask the health assistant"
+              style={{ marginHorizontal: 18, flexDirection: 'row', alignItems: 'center', gap: 14, borderRadius: 22, padding: 16, backgroundColor: colors.tint }}>
+              <View style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: colors.green, alignItems: 'center', justifyContent: 'center' }}>
+                <MaterialCommunityIcons name="stethoscope" size={24} color="#fff" />
+              </View>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={{ fontFamily: font.bold, fontSize: 16, color: colors.text }}>Ask the health assistant</Text>
+                <Text style={{ fontSize: 13, color: colors.muted }}>Questions about a medicine or how you feel? Get answers and where to buy.</Text>
+              </View>
+              <Ionicons name="chatbubble-ellipses-outline" size={22} color={colors.accent} />
+            </Pressable>
+          )}
+
           {features.maintenance_mode && <View style={{ paddingHorizontal: 18 }}><ErrorBox text="MedFinder is under maintenance. Ordering is paused for a short while." /></View>}
 
           {/* Banners: admin announcements, then a standing price-comparison tip */}

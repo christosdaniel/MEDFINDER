@@ -79,7 +79,8 @@ r.get('/config', async (req, res) => {
     `SELECT id, title, body, created_at AS "createdAt" FROM announcements WHERE active = 1 AND audience IN ('all', ?) ORDER BY id DESC LIMIT 5`
   , app));
   res.json({
-    features: Object.fromEntries(flags.map((f) => [f.key, !!f.enabled])),
+    // The health assistant also needs an AI key on the server (Claude or Gemini), so the app hides it until both are set.
+    features: Object.fromEntries(flags.map((f) => [f.key, !!f.enabled && (f.key !== 'health_assistant' || !!process.env.ANTHROPIC_API_KEY || !!process.env.GEMINI_API_KEY)])),
     announcements,
     settings: {
       supportPhone: await getSetting('support_phone'),

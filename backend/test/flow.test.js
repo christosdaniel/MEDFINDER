@@ -536,3 +536,130 @@ test('pharmacy brand colour, cover photo and portal preferences', async () => {
   const rm = await call('DELETE', '/pharmacy/me/cover', { token });
   assert.equal(rm.pharmacy.coverImageId, null);
 });
+
+test('health assistant: looks up real stock with tools and returns medicine cards', async () => {
+  const assistant = await import('../src/lib/assistant.js');
+
+  // Not set up: no key and no client.
+  delete process.env.ANTHROPIC_API_KEY;
+  assistant.setClient(null);
+  let cfg = await call('GET', '/config?app=patient');
+  assert.equal(cfg.features.health_assistant, false, 'hidden until the server has a Claude API key');
+  const off = await call('POST', '/patient/assistant/chat', { token: S.pt, body: { messages: [{ role: 'user', content: 'hi' }] } });
+  assert.equal(off.status, 503);
+
+  // The tool itself reads live stock, nearest first, with price and prescription status.
+  const direct = await assistant.searchMedicineStock('paracetamol', { lat: 5.55, lng: -0.18 });
+  const para = direct.result.medicines[0];
+  assert.match(para.name, /paracetamol/i);
+  assert.equal(para.inStockAt[0].name, 'Test Pharmacy');
+  assert.ok(para.inStockAt[0].priceGhs > 0 && para.inStockAt[0].distanceKm < 2);
+  assert.equal(direct.cards[0].type, 'medicine');
+
+  // A fake Claude: first asks for the stock tool, then answers using what it got back.
+  const seen = [];
+  assistant.setClient({ beta: { messages: { create: async (req) => {
+    seen.push({ ...req, messages: [...req.messages] });
+    const last = req.messages[req.messages.length - 1];
+    if (typeof last.content === 'string') {
+      return { stop_reason: 'tool_use', content: [{ type: 'tool_use', id: 'tu_1', name: 'search_medicine_stock', input: { query: 'paracetamol' } }] };
+    }
+    const data = JSON.parse(last.content[0].content);
+    const p = data.medicines[0].inStockAt[0];
+    return { stop_reason: 'end_turn', content: [{ type: 'text', text: `You can get it at ${p.name} for GH₵ ${p.priceGhs}.` }] };
+  } } } });
+  process.env.ANTHROPIC_API_KEY = 'test';
+  cfg = await call('GET', '/config?app=patient');
+  assert.equal(cfg.features.health_assistant, true);
+
+  const r = await call('POST', '/patient/assistant/chat', { token: S.pt, body: {
+    lat: 5.55, lng: -0.18,
+    messages: [{ role: 'assistant', content: 'Hello!' }, { role: 'user', content: 'I have a headache, where can I buy paracetamol?' }],
+  } });
+  assert.equal(r.status, 200, r.error);
+  assert.match(r.reply, /Test Pharmacy/);
+  assert.ok(r.cards.some((c) => c.type === 'medicine' && /paracetamol/i.test(c.name)));
+  // Leading assistant turns are dropped; patient context is added to the first user turn, not the cached system prompt.
+  assert.equal(seen[0].messages[0].role, 'user');
+  assert.match(seen[0].messages[0].content, /About the patient/);
+  assert.ok(!seen[0].system.includes('Ama') && !seen[0].system.includes('About the patient'));
+  assert.equal(seen[0].messages.length, 1);
+  assert.equal(seen[1].messages[2].content[0].tool_use_id, 'tu_1', 'tool results go back in one user message');
+
+  // Bad input and the admin switch.
+  const empty = await call('POST', '/patient/assistant/chat', { token: S.pt, body: { messages: [] } });
+  assert.equal(empty.status, 400);
+  await call('PATCH', '/admin/features/health_assistant', { token: S.admin, body: { enabled: false } });
+  const blocked = await call('POST', '/patient/assistant/chat', { token: S.pt, body: { messages: [{ role: 'user', content: 'hi' }] } });
+  assert.equal(blocked.status, 403);
+  await call('PATCH', '/admin/features/health_assistant', { token: S.admin, body: { enabled: true } });
+  const noAuth = await call('POST', '/patient/assistant/chat', { body: { messages: [{ role: 'user', content: 'hi' }] } });
+  assert.equal(noAuth.status, 401);
+
+  assistant.setClient(null);
+  delete process.env.ANTHROPIC_API_KEY;
+});
+
+test('health assistant also works with Gemini (for testing on the free tier)', async () => {
+  const assistant = await import('../src/lib/assistant.js');
+  delete process.env.ANTHROPIC_API_KEY;
+  assistant.setClient(null);
+  process.env.GEMINI_API_KEY = 'test';
+  assert.equal(assistant.provider(), 'gemini');
+  const cfg = await call('GET', '/config?app=patient');
+  assert.equal(cfg.features.health_assistant, true);
+
+  const seen = [];
+  assistant.setGeminiClient({ models: { generateContent: async (req) => {
+    seen.push({ ...req, contents: [...req.contents] });
+    const last = req.contents[req.contents.length - 1];
+    if (last.parts[0].text) {
+      const fc = { id: 'fc1', name: 'search_medicine_stock', args: { query: 'paracetamol' } };
+      return { functionCalls: [fc], candidates: [{ content: { role: 'model', parts: [{ functionCall: fc, thoughtSignature: 'sig' }] } }] };
+    }
+    const out = last.parts[0].functionResponse.response.output;
+    const p = out.medicines[0].inStockAt[0];
+    return { functionCalls: undefined, text: `Try ${p.name}, GH₵ ${p.priceGhs}.` };
+  } } });
+
+  const r = await call('POST', '/patient/assistant/chat', { token: S.pt, body: { lat: 5.55, lng: -0.18, messages: [{ role: 'user', content: 'Where is paracetamol?' }] } });
+  assert.equal(r.status, 200, r.error);
+  assert.match(r.reply, /Test Pharmacy/);
+  assert.ok(r.cards.some((c) => c.type === 'medicine'));
+  assert.equal(seen[0].config.tools[0].functionDeclarations.length, 2);
+  assert.match(seen[0].config.systemInstruction, /MedFinder Health Assistant/);
+  assert.equal(seen[1].contents[1].parts[0].thoughtSignature, 'sig', "the model's turn goes back unchanged");
+  assert.equal(seen[1].contents[2].parts[0].functionResponse.id, 'fc1');
+
+  assistant.setGeminiClient(null);
+  delete process.env.GEMINI_API_KEY;
+});
+
+test('health assistant: a busy Gemini model falls back to the next one; errors stay friendly', async () => {
+  const assistant = await import('../src/lib/assistant.js');
+  process.env.GEMINI_API_KEY = 'test';
+  const tried = [];
+  assistant.setGeminiClient({ models: { generateContent: async (req) => {
+    tried.push(req.model);
+    if (req.model === assistant.GEMINI_MODEL) throw Object.assign(new Error('{"error":{"code":503,"message":"high demand"}}'), { status: 503 });
+    return { text: 'Rest and drink water.' };
+  }, list: async () => [
+    { name: 'models/gemini-9-flash-tts', supportedActions: ['generateContent'] },
+    { name: 'models/gemini-2-flash-lite', supportedActions: ['generateContent'] },
+    { name: 'models/gemini-2-flash', supportedActions: ['generateContent'] },
+    { name: 'models/text-embedding-9', supportedActions: ['embedContent'] },
+  ] } });
+  const ok = await call('POST', '/patient/assistant/chat', { token: S.pt, body: { messages: [{ role: 'user', content: 'headache' }] } });
+  assert.equal(ok.status, 200, ok.error);
+  assert.equal(ok.reply, 'Rest and drink water.');
+  assert.deepEqual(tried, [assistant.GEMINI_MODEL, 'gemini-2-flash'], 'asks Google for models and picks a full Flash model, not TTS or lite');
+
+  assistant.setGeminiClient({ models: { generateContent: async () => { throw Object.assign(new Error('{"error":{"code":503}}'), { status: 503 }); }, list: async () => [] } });
+  const busy = await call('POST', '/patient/assistant/chat', { token: S.pt, body: { messages: [{ role: 'user', content: 'headache' }] } });
+  assert.equal(busy.status, 503);
+  assert.match(busy.error, /busy right now/);
+  assert.ok(!busy.error.includes('{'), 'no raw provider error');
+
+  assistant.setGeminiClient(null);
+  delete process.env.GEMINI_API_KEY;
+});

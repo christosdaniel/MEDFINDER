@@ -13,6 +13,7 @@ import { VISIBLE } from './public.js';
 import { serializeOrder, loadOrder, loadOrders } from './orders-common.js';
 import { imageUpload, saveImage, deleteImage } from '../lib/images.js';
 import { mergePrefs, readPrefs, PATIENT_PREFS } from '../lib/preferences.js';
+import { chat as assistantChat } from '../lib/assistant.js';
 
 const r = Router();
 
@@ -377,6 +378,43 @@ r.post('/complaints', async (req, res) => {
   if (!(await db.get('SELECT id FROM pharmacies WHERE id = ?', v.pharmacyId))) throw notFound('Pharmacy not found');
   const id = Number((await db.get('INSERT INTO complaints (patient_id, pharmacy_id, order_id, subject, details) VALUES (?, ?, ?, ?, ?) RETURNING id', req.user.id, v.pharmacyId, v.orderId ?? null, v.subject, v.details)).id);
   res.status(201).json({ id, message: 'Thanks. Our team will look into this.' });
+});
+
+// ---------- Health assistant (AI chat) ----------
+const ASSIST_WINDOW_MS = 10 * 60_000;
+const ASSIST_MAX = 30; // messages per patient per 10 minutes
+const assistUse = new Map();
+
+r.post('/assistant/chat', async (req, res) => {
+  const flag = await db.get(`SELECT enabled FROM feature_flags WHERE key = 'health_assistant'`);
+  if (flag && !flag.enabled) throw new HttpError(403, 'The health assistant is switched off right now.');
+
+  const now = Date.now();
+  const use = (assistUse.get(req.user.id) || []).filter((t) => now - t < ASSIST_WINDOW_MS);
+  if (use.length >= ASSIST_MAX) throw new HttpError(429, 'You have sent a lot of messages. Please wait a few minutes and try again.');
+  use.push(now); assistUse.set(req.user.id, use);
+
+  // The app keeps the conversation and sends the recent turns each time.
+  const raw = Array.isArray(req.body?.messages) ? req.body.messages.slice(-20) : [];
+  const history = raw
+    .filter((m) => (m?.role === 'user' || m?.role === 'assistant') && typeof m.content === 'string' && m.content.trim())
+    .map((m) => ({ role: m.role, content: m.content.trim().slice(0, 2000) }));
+  while (history.length && history[0].role !== 'user') history.shift();
+  if (!history.length || history[history.length - 1].role !== 'user') throw bad('Send a message to the assistant');
+
+  const p = await me(req);
+  const lat = Number(req.body?.lat); const lng = Number(req.body?.lng);
+  const here = Number.isFinite(lat) && Number.isFinite(lng) && (lat || lng) ? { lat, lng } : (p.lat != null && p.lng != null ? { lat: p.lat, lng: p.lng } : null);
+  try {
+    res.json(await assistantChat({ history, patient: { firstName: p.first_name, age: p.age }, here }));
+  } catch (e) {
+    if (e.notConfigured) throw new HttpError(503, e.message);
+    console.error('Health assistant error:', e.status || '', e.message);
+    // Short, patient-friendly messages; the provider's raw error stays in the server log.
+    if (e.status === 429) throw new HttpError(503, 'The health assistant has reached its limit for now. Please try again later.');
+    if (e.status === 503 || e.status === 529 || /timeout|timed out|abort/i.test(e.message || '')) throw new HttpError(503, 'The health assistant is busy right now. Please try again in a minute.');
+    throw new HttpError(502, 'The health assistant is unavailable right now. Please try again in a moment.');
+  }
 });
 
 export default r;
