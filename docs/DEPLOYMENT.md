@@ -18,7 +18,7 @@ All data (accounts, pharmacies, stock, orders, photos) lives in **Supabase Postg
    - `ADMIN_PASSWORD` = the password you want for the admin console
    - `SEED_DEMO` = `false` (no demo data)
    - Health Assistant (optional; without a key it is hidden in the app). Set one:
-     - `GEMINI_API_KEY`: a free Google Gemini key (https://aistudio.google.com → Get API key), good for testing. Google may use free-tier prompts to improve its products, so test with made-up details. Optional `GEMINI_MODEL` (default `gemini-3.8-flash`).
+     - `GEMINI_API_KEY`: a free Google Gemini key (https://aistudio.google.com → Get API key), good for testing. Google may use free-tier prompts to improve its products, so test with made-up details. Optional `GEMINI_MODEL` (default `gemini-3.5-flash`).
      - `ANTHROPIC_API_KEY`: a Claude key (https://console.anthropic.com → API keys) for production. Optional `ASSISTANT_MODEL` (default `claude-opus-5-6`; `claude-haiku-5-5` is the cheapest).
      If both are set Claude is used; `ASSISTANT_PROVIDER=gemini` or `claude` forces one.
 3. **Save, rebuild and deploy**. In **Logs** you should see `Database: PostgreSQL (DATABASE_URL)` and `Created admin account …`.

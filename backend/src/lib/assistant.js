@@ -5,7 +5,7 @@
 //
 // Two AI providers, chosen by which key the server has (ASSISTANT_PROVIDER forces one):
 // - Claude (Anthropic): ANTHROPIC_API_KEY, model ASSISTANT_MODEL (default claude-opus-5-6)
-// - Gemini (Google):    GEMINI_API_KEY, model GEMINI_MODEL (default gemini-3.8-flash).
+// - Gemini (Google):    GEMINI_API_KEY, model GEMINI_MODEL (default gemini-3.5-flash).
 //   Handy for testing on Google's free tier. Free-tier prompts may be used by Google to
 //   improve its products, so test with made-up details, not real patients' health data.
 import Anthropic from '@anthropic-ai/sdk';
@@ -15,7 +15,8 @@ import { distanceKm } from './http.js';
 import { VISIBLE, stockLabel } from '../routes/public.js';
 
 export const MODEL = process.env.ASSISTANT_MODEL || 'claude-opus-5-6';
-export const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
+// The newest preview models are often overloaded on the free tier; 3.5 Flash answered reliably in live tests.
+export const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash';
 // Tried in order when the main Gemini model is busy, rate-limited or not offered on this key.
 // If GEMINI_FALLBACK_MODELS isn't set, the server asks Google which Flash models the key can use.
 export const GEMINI_FALLBACKS = String(process.env.GEMINI_FALLBACK_MODELS || '')
@@ -240,6 +241,7 @@ const GEMINI_TOOLS = [{
 }];
 
 let discovered = null;
+let lastWorking = null; // the Gemini model that answered last, tried first next time
 /** Chat-capable Flash models this key can use, newest stable first (cached; retried after a failure). */
 async function discoverGeminiModels(ai) {
   if (discovered) return discovered;
@@ -268,7 +270,7 @@ async function chatGemini(turns, here) {
   const ai = getGemini();
   const contents = turns.map((m) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] }));
   const cards = new Map();
-  const models = [GEMINI_MODEL, ...GEMINI_FALLBACKS];
+  const models = [...new Set([lastWorking, GEMINI_MODEL, ...GEMINI_FALLBACKS].filter(Boolean))];
   let m = 0; // once a model answers, the rest of this turn stays on it
   let listed = !!GEMINI_FALLBACKS.length; // only ask Google for its model list when no backups were configured
   // Short health answers don't need deep reasoning: low thinking keeps replies fast. Dropped for a model that rejects it.
@@ -278,7 +280,9 @@ async function chatGemini(turns, here) {
       const config = { systemInstruction: SYSTEM, tools: GEMINI_TOOLS };
       if (!noThinkingConfig.has(models[m])) config.thinkingConfig = { thinkingLevel: 'LOW' };
       try {
-        return await ai.models.generateContent({ model: models[m], contents, config });
+        const response = await ai.models.generateContent({ model: models[m], contents, config });
+        lastWorking = models[m];
+        return response;
       } catch (e) {
         if (e?.status === 400 && /think/i.test(e.message || '') && !noThinkingConfig.has(models[m])) { noThinkingConfig.add(models[m]); continue; }
         if (geminiCanFallBack(e) && m >= models.length - 1 && !listed) {
