@@ -8,6 +8,7 @@ import { pharmacyAuthRoutes } from '../modules/identity/pharmacy-auth.routes.js'
 import { securityRoutes } from '../modules/identity/security.routes.js';
 import { changePassword } from '../modules/identity/login.js';
 import { POLICY_VERSION } from '../modules/privacy/policy-version.js';
+import { privacyRoutes } from '../modules/privacy/privacy.routes.js';
 import { hashPassword, checkPassword, requireAuth, rateLimit } from '../lib/auth.js';
 import { validate, normalizePhone, PHONE_RE, EMAIL_RE, bad, notFound, forbidden, HttpError } from '../lib/http.js';
 import { notify, fireRestockAlerts, lowStockCheck } from '../lib/notify.js';
@@ -24,6 +25,10 @@ const flag = async (key) => !!(await db.get('SELECT enabled FROM feature_flags W
 
 export function pharmacyProfile(p) {
   return {
+    emailVerified: !!p.email_verified,
+    twoFactor: !!p.totp_enabled,
+    passwordWeak: !!p.password_weak,
+    consentNeeded: (p.consent_version ?? null) !== POLICY_VERSION,
     id: p.id,
     name: p.name,
     ownerName: p.owner_name,
@@ -114,6 +119,7 @@ r.use('/auth', pharmacyAuthRoutes({
 // ---------- Signed-in pharmacy ----------
 r.use(requireAuth('pharmacy'));
 r.use('/security', securityRoutes('pharmacy'));
+r.use('/privacy', privacyRoutes('pharmacy'));
 
 const me = async (req) => {
   const p = (await db.get('SELECT * FROM pharmacies WHERE id = ?', req.user.id));

@@ -14,6 +14,9 @@ import { mergePrefs, readPrefs, PATIENT_PREFS } from '../lib/preferences.js';
 import { patientAuthRoutes } from '../modules/identity/patient-auth.routes.js';
 import { securityRoutes } from '../modules/identity/security.routes.js';
 import { changePassword } from '../modules/identity/login.js';
+import { privacy } from '../modules/privacy/index.js';
+import { privacyRoutes } from '../modules/privacy/privacy.routes.js';
+import { POLICY_VERSION } from '../modules/privacy/policy-version.js';
 import { chat as assistantChat } from '../lib/assistant.js';
 
 const r = Router();
@@ -36,6 +39,7 @@ export function patientProfile(p) {
     emailMissing: !p.email,
     passwordWeak: !!p.password_weak,
     twoFactor: !!p.totp_enabled,
+    consentNeeded: (p.consent_version ?? null) !== POLICY_VERSION,
     preferences: readPrefs(p.preferences, PATIENT_PREFS),
     createdAt: p.created_at,
     avatarImageId: p.avatar_image_id ?? null,
@@ -51,6 +55,7 @@ r.use('/auth', patientAuthRoutes({
 // ---------- Everything below needs a signed-in patient ----------
 r.use(requireAuth('patient'));
 r.use('/security', securityRoutes('patient'));
+r.use('/privacy', privacyRoutes('patient'));
 
 const me = async (req) => (await db.get('SELECT * FROM patients WHERE id = ?', req.user.id));
 
@@ -142,9 +147,7 @@ r.delete('/me', async (req, res) => {
   if (!(await checkPassword(String(req.body?.password || ''), p.password_hash))) throw bad('Password is incorrect');
   const open = (await db.get(`SELECT COUNT(*) AS n FROM orders WHERE patient_id = ? AND status IN ('pending','accepted','preparing','ready','out_for_delivery')`, p.id)).n;
   if (open) throw bad('You have orders in progress. Cancel or complete them before deleting your account.');
-  // Keep order history for pharmacies but remove personal details.
-  await deleteImage(p.avatar_image_id);
-  (await db.run(`UPDATE patients SET avatar_image_id = NULL, first_name = 'Deleted', last_name = 'User', phone = ?, email = NULL, address = NULL, lat = NULL, lng = NULL, push_token = NULL, status = 'suspended', password_hash = '' WHERE id = ?`, `deleted-${p.id}-${Date.now()}`, p.id));
+  await privacy.deletePatient(p, { ip: req.ip });
   res.json({ ok: true });
 });
 
