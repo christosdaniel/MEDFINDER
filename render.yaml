@@ -37,7 +37,19 @@ services:
       # No demo data in production.
       - key: SEED_DEMO
         value: "false"
-      # Shows the sign-up code in the app until an SMS provider is connected
-      # (see backend/src/lib/sms.js). Set to "false" once SMS works.
+      # Codes are emailed. Production never shows them on screen, whatever this says.
       - key: EXPOSE_DEV_OTP
-        value: "true"
+        value: "false"
+      # Email codes (docs/DEPLOYMENT.md → "Email codes and encryption").
+      - key: EMAIL_PROVIDER
+        value: brevo
+      - key: BREVO_API_KEY
+        sync: false            # Brevo → SMTP & API → API keys
+      - key: EMAIL_FROM
+        sync: false            # e.g. MedFinder <no-reply@yourdomain.com>, a verified Brevo sender
+      # Encrypts prescriptions and insurance cards. 32 random bytes, base64. Keep a copy safe.
+      - key: DATA_ENCRYPTION_KEY
+        sync: false
+      # Set to "true" only on a paid AI plan that doesn't train on prompts.
+      - key: AI_NO_TRAINING
+        value: "false"

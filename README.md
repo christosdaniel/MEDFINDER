@@ -153,6 +153,15 @@ The sync key is in the pharmacy portal. Use `--table Stock` for Access databases
 
 The patient app (web version), pharmacy portal and admin console publish to GitHub Pages and the API to Render (free tier). To test all three together, follow [docs/TESTING.md](docs/TESTING.md). Setup takes a few clicks; see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#quick-hosted-demo-render-api--github-pages-web-apps).
 
+## Security and privacy
+
+- Sign-up and password-reset codes are emailed (Brevo), never shown by a production server.
+- Strong-password rules, account lockout after repeated wrong passwords, and per-device sessions you can sign out.
+- Optional two-step login (authenticator app + backup codes) for patients, pharmacies and admins.
+- Prescriptions and insurance cards are stored encrypted (AES-256-GCM); every view is logged.
+- Security log for admins; data export, account deletion and consent tracking for patients.
+- [Privacy Policy](site/privacy.html) · [Terms](site/terms.html) · [Architecture](docs/ARCHITECTURE.md)
+
 ## Going to production
 
-See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). In short: set `JWT_SECRET`, `ADMIN_EMAIL`/`ADMIN_PASSWORD` and `CORS_ORIGINS`; plug in an SMS provider for OTP (`backend/src/lib/sms.js`) and a payment provider for subscriptions/MoMo; build the web apps; and build the mobile app with EAS.
+See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). In short: set `JWT_SECRET`, `ADMIN_EMAIL`/`ADMIN_PASSWORD` and `CORS_ORIGINS`; add the email and encryption keys (see "Email codes and encryption" in the deployment guide) and a payment provider for subscriptions/MoMo; build the web apps; and build the mobile app with EAS.
