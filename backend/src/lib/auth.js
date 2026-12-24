@@ -1,17 +1,14 @@
-import jwt from 'jsonwebtoken';
-import bcrypt from 'bcryptjs';
-import { config } from '../config.js';
 import { db } from '../db.js';
 import { HttpError } from './http.js';
+import { identity, deviceLabel } from '../modules/identity/index.js';
 
-const TTL = { patient: '90d', pharmacy: '30d', admin: '12h' };
+export { hashPassword, checkPassword } from '../modules/identity/passwords.js';
 
-export function signToken(role, id) {
-  return jwt.sign({ role }, config.jwtSecret, { subject: String(id), expiresIn: TTL[role] });
+/** Start a revocable session and return its login token. */
+export async function startSession(role, id, req) {
+  const { token } = await identity.sessions.start({ accountType: role, accountId: id, device: req ? deviceLabel(req) : null, ip: req?.ip });
+  return token;
 }
-
-export const hashPassword = (pw) => bcrypt.hash(pw, 10);
-export const checkPassword = (pw, hash) => bcrypt.compare(pw, hash);
 
 /** Express middleware: require a valid token for one of the given roles. */
 export function requireAuth(...roles) {
@@ -20,9 +17,9 @@ export function requireAuth(...roles) {
     const token = header.startsWith('Bearer ') ? header.slice(7) : null;
     if (!token) return next(new HttpError(401, 'Please sign in'));
     try {
-      const payload = jwt.verify(token, config.jwtSecret);
+      const payload = await identity.sessions.verify(token);
       if (roles.length && !roles.includes(payload.role)) throw new HttpError(403, 'Not allowed');
-      const id = Number(payload.sub);
+      const { id } = payload;
       if (payload.role === 'patient') {
         const p = (await db.get('SELECT id, status FROM patients WHERE id = ?', id));
         if (!p) throw new HttpError(401, 'Account not found');
@@ -34,7 +31,7 @@ export function requireAuth(...roles) {
         const a = (await db.get('SELECT id FROM admins WHERE id = ?', id));
         if (!a) throw new HttpError(401, 'Account not found');
       }
-      req.user = { role: payload.role, id };
+      req.user = { role: payload.role, id, sid: payload.sid };
       next();
     } catch (e) {
       if (e instanceof HttpError) return next(e);

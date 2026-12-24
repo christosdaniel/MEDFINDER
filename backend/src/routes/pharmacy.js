@@ -4,7 +4,7 @@ import { Router } from 'express';
 import multer from 'multer';
 import crypto from 'node:crypto';
 import { db, tx, getSetting } from '../db.js';
-import { signToken, hashPassword, checkPassword, requireAuth, rateLimit } from '../lib/auth.js';
+import { startSession, hashPassword, checkPassword, requireAuth, rateLimit } from '../lib/auth.js';
 import { validate, normalizePhone, PHONE_RE, EMAIL_RE, bad, notFound, forbidden, HttpError } from '../lib/http.js';
 import { notify, fireRestockAlerts, lowStockCheck } from '../lib/notify.js';
 import { readStockFile, detectMapping, normaliseRows, applyStock, upsertMedicine, COLUMN_ALIASES } from '../lib/stockImport.js';
@@ -101,14 +101,14 @@ r.post('/auth/register', rateLimit({ max: 10 }), async (req, res) => {
     await notify('admin', a.id, 'pharmacy_request', 'New pharmacy request', `${v.name} (${v.area || v.city || 'Ghana'}) is waiting for approval.`, { pharmacyId: id });
   }
   const p = (await db.get('SELECT * FROM pharmacies WHERE id = ?', id));
-  res.status(201).json({ token: signToken('pharmacy', id), pharmacy: pharmacyProfile(p) });
+  res.status(201).json({ token: await startSession('pharmacy', id, req), pharmacy: pharmacyProfile(p) });
 });
 
 r.post('/auth/login', rateLimit({ max: 10 }), async (req, res) => {
   const v = validate(req.body, { email: { required: true }, password: { required: true } });
   const p = (await db.get('SELECT * FROM pharmacies WHERE email = ?', v.email.toLowerCase()));
   if (!p || !(await checkPassword(v.password, p.password_hash))) throw new HttpError(401, 'Wrong email or password');
-  res.json({ token: signToken('pharmacy', p.id), pharmacy: pharmacyProfile(p) });
+  res.json({ token: await startSession('pharmacy', p.id, req), pharmacy: pharmacyProfile(p) });
 });
 
 // ---------- Signed-in pharmacy ----------

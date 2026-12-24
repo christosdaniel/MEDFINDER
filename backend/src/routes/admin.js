@@ -2,7 +2,7 @@
 // complaints, switch features on/off for both apps, announcements, settings.
 import { Router } from 'express';
 import { db } from '../db.js';
-import { signToken, hashPassword, checkPassword, requireAuth, rateLimit } from '../lib/auth.js';
+import { startSession, hashPassword, checkPassword, requireAuth, rateLimit } from '../lib/auth.js';
 import { validate, EMAIL_RE, bad, notFound, HttpError } from '../lib/http.js';
 import { notify } from '../lib/notify.js';
 import { pharmacyProfile } from './pharmacy.js';
@@ -21,7 +21,7 @@ r.post('/auth/login', rateLimit({ max: 10 }), async (req, res) => {
   const v = validate(req.body, { email: { required: true }, password: { required: true } });
   const a = (await db.get('SELECT * FROM admins WHERE email = ?', v.email.toLowerCase()));
   if (!a || !(await checkPassword(v.password, a.password_hash))) throw new HttpError(401, 'Wrong email or password');
-  res.json({ token: signToken('admin', a.id), admin: { id: a.id, name: a.name, email: a.email } });
+  res.json({ token: await startSession('admin', a.id, req), admin: { id: a.id, name: a.name, email: a.email } });
 });
 
 r.use(requireAuth('admin'));

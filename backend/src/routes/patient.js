@@ -5,7 +5,7 @@ import bcrypt from 'bcryptjs';
 import crypto from 'node:crypto';
 import { db, tx } from '../db.js';
 import { config } from '../config.js';
-import { signToken, hashPassword, checkPassword, requireAuth, rateLimit } from '../lib/auth.js';
+import { startSession, hashPassword, checkPassword, requireAuth, rateLimit } from '../lib/auth.js';
 import { validate, normalizePhone, PHONE_RE, EMAIL_RE, bad, notFound, HttpError } from '../lib/http.js';
 import { notify } from '../lib/notify.js';
 import { sendSms } from '../lib/sms.js';
@@ -56,9 +56,9 @@ async function consumeOtp(phone, purpose, code) {
   (await db.run('UPDATE otp_codes SET used = 1 WHERE id = ?', row.id));
 }
 
-async function session(p) {
+async function session(p, req) {
   (await db.run(`UPDATE patients SET last_login_at = now() WHERE id = ?`, p.id));
-  return { token: signToken('patient', p.id), patient: patientProfile(p) };
+  return { token: await startSession('patient', p.id, req), patient: patientProfile(p) };
 }
 
 const phoneRule = { required: true, pattern: PHONE_RE, message: 'must be a valid phone number e.g. 024 123 4567' };
@@ -95,7 +95,7 @@ r.post('/auth/verify-otp', rateLimit({ max: 15 }), async (req, res) => {
   if (!p.phone_verified) {
     await notify('patient', p.id, 'welcome', `Welcome to MedFinder, ${p.first_name}!`, 'Search for any medicine to see which pharmacies near you have it in stock.');
   }
-  res.json(await session({ ...p, phone_verified: 1 }));
+  res.json(await session({ ...p, phone_verified: 1 }, req));
 });
 
 r.post('/auth/resend-otp', rateLimit({ max: 5 }), async (req, res) => {
@@ -115,7 +115,7 @@ r.post('/auth/login', rateLimit({ max: 10 }), async (req, res) => {
   if (!p.phone_verified) {
     return res.json({ needsVerification: true, phone: p.phone, ...(await issueOtp(p.phone, 'verify')) });
   }
-  res.json(await session(p));
+  res.json(await session(p, req));
 });
 
 r.post('/auth/forgot-password', rateLimit({ max: 5 }), async (req, res) => {
@@ -133,7 +133,7 @@ r.post('/auth/reset-password', rateLimit({ max: 10 }), async (req, res) => {
   if (!p) throw bad('Code expired. Request a new one.');
   await consumeOtp(v.phone, 'reset', v.code);
   (await db.run('UPDATE patients SET password_hash = ?, phone_verified = 1 WHERE id = ?', await hashPassword(v.password), p.id));
-  res.json(await session({ ...p, phone_verified: 1 }));
+  res.json(await session({ ...p, phone_verified: 1 }, req));
 });
 
 // ---------- Everything below needs a signed-in patient ----------
