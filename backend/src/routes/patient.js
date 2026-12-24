@@ -14,6 +14,7 @@ import { mergePrefs, readPrefs, PATIENT_PREFS } from '../lib/preferences.js';
 import { patientAuthRoutes } from '../modules/identity/patient-auth.routes.js';
 import { securityRoutes } from '../modules/identity/security.routes.js';
 import { changePassword } from '../modules/identity/login.js';
+import { identity } from '../modules/identity/index.js';
 import { privacy } from '../modules/privacy/index.js';
 import { privacyRoutes } from '../modules/privacy/privacy.routes.js';
 import { POLICY_VERSION } from '../modules/privacy/policy-version.js';
@@ -62,7 +63,8 @@ const me = async (req) => (await db.get('SELECT * FROM patients WHERE id = ?', r
 r.get('/me', async (req, res) => res.json({ patient: patientProfile(await me(req)) }));
 
 r.patch('/me', async (req, res) => {
-  const v = validate(req.body, {
+  const body = { ...req.body, email: typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() || undefined : req.body?.email };
+  const v = validate(body, {
     firstName: { max: 60 }, lastName: { max: 60 },
     email: { pattern: EMAIL_RE, message: 'must be a valid email' },
     age: { type: 'number', min: 1, max: 120, int: true },
@@ -73,11 +75,22 @@ r.patch('/me', async (req, res) => {
   const prefs = mergePrefs(readPrefs((await me(req)).preferences, PATIENT_PREFS), req.body.preferences, PATIENT_PREFS);
   if (prefs) await db.run('UPDATE patients SET preferences = ?::jsonb WHERE id = ?', JSON.stringify(prefs), req.user.id);
   const map = { firstName: 'first_name', lastName: 'last_name', email: 'email', age: 'age', address: 'address', lat: 'lat', lng: 'lng', pushToken: 'push_token' };
-  const sets = Object.keys(v).filter((k) => map[k]);
-  if (sets.length) {
-    (await db.run(`UPDATE patients SET ${sets.map((k) => `${map[k]} = ?`).join(', ')} WHERE id = ?`, ...sets.map((k) => v[k]), req.user.id));
+  const current = await me(req);
+  // A new email address must be confirmed before it counts (it is used for codes and password resets).
+  const emailChanged = v.email !== undefined && v.email !== current.email;
+  if (emailChanged) {
+    const taken = await identity.repo.findByEmail('patient', v.email);
+    if (taken && taken.id !== current.id) throw new HttpError(409, 'Another account already uses this email');
   }
-  res.json({ patient: patientProfile(await me(req)) });
+  const sets = Object.keys(v).filter((k) => map[k] && (k !== 'email' || emailChanged));
+  if (sets.length) {
+    (await db.run(`UPDATE patients SET ${sets.map((k) => `${map[k]} = ?`).join(', ')}${emailChanged ? ', email_verified = 0' : ''} WHERE id = ?`, ...sets.map((k) => v[k]), req.user.id));
+  }
+  let emailCodeSentTo;
+  if (emailChanged) {
+    ({ sentTo: emailCodeSentTo } = await identity.codes.issue({ accountType: 'patient', accountId: current.id, channel: 'email', destination: v.email, purpose: 'verify_email' }));
+  }
+  res.json({ patient: patientProfile(await me(req)), ...(emailCodeSentTo ? { emailCodeSentTo } : {}) });
 });
 
 // ---------- Saved addresses (home, work...) ----------

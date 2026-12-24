@@ -29,6 +29,8 @@ export function securityRoutes(role) {
     res.json({ ok: true });
   });
   r.delete('/sessions/:id', async (req, res) => { await identity.sessions.revoke(role, req.user.id, req.params.id); res.json({ ok: true }); });
+  // Sign out on this device: the token stops working everywhere, not only on the phone.
+  r.post('/logout', async (req, res) => { await identity.sessions.revoke(role, req.user.id, req.user.sid); res.json({ ok: true }); });
   r.post('/sessions/revoke-all', async (req, res) => { await identity.sessions.revokeAll(role, req.user.id, { except: req.user.sid }); res.json({ ok: true }); });
   r.post('/password', async (req, res) => { await changePassword(role, req, req.body?.current, req.body?.password); res.json({ ok: true }); });
   return r;

@@ -184,3 +184,28 @@ test('admin 2FA login', async () => {
   assert.ok(ok.token, ok.error);
   assert.equal(ok.admin.email, 'admin@test.gh');
 });
+
+test('changing email needs the new address verified; a taken email is refused', async () => {
+  const reg = await call('POST', '/patient/auth/register', { body: { firstName: 'Abena', lastName: 'K', phone: '020 444 5555', email: 'abena@example.com', password: 'Harmattan77', acceptTerms: true } });
+  const v = await call('POST', '/patient/auth/verify-email', { body: { email: 'abena@example.com', code: reg.devOtp } });
+  const before = mail.length;
+  const ch = await call('PATCH', '/patient/me', { token: v.token, body: { email: ' Abena.New@Example.com ' } });
+  assert.equal(ch.status, 200, ch.error);
+  assert.equal(ch.patient.email, 'abena.new@example.com');
+  assert.equal(ch.patient.emailVerified, false);
+  assert.equal(ch.emailCodeSentTo, 'a***@example.com');
+  const code = mail.slice(before).find((m) => m.to === 'abena.new@example.com').text.match(/\d{6}/)[0];
+  const ok = await call('POST', '/patient/auth/verify-email', { body: { email: 'abena.new@example.com', code } });
+  assert.equal(ok.patient.emailVerified, true);
+  const taken = await call('PATCH', '/patient/me', { token: v.token, body: { email: 'KOFI@example.com' } });
+  assert.equal(taken.status, 409);
+  const same = await call('PATCH', '/patient/me', { token: v.token, body: { email: 'abena.new@example.com', firstName: 'Abby' } });
+  assert.equal(same.patient.emailVerified, true, 'saving the same email keeps it verified');
+});
+
+test('signing out ends the session on the server', async () => {
+  const r = await call('POST', '/patient/auth/login', { body: { login: 'abena.new@example.com', password: 'Harmattan77' } });
+  const out = await call('POST', '/patient/security/logout', { token: r.token });
+  assert.equal(out.status, 200, out.error);
+  assert.equal((await call('GET', '/patient/me', { token: r.token })).status, 401);
+});

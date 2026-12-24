@@ -92,6 +92,7 @@ export const api = {
 export type Patient = {
   id: number; firstName: string; lastName: string; phone: string; email: string | null; age: number | null;
   address: string | null; lat: number | null; lng: number | null; phoneVerified: boolean; createdAt: string; avatarImageId: number | null;
+  emailVerified?: boolean; emailMissing?: boolean; passwordWeak?: boolean; twoFactor?: boolean; consentNeeded?: boolean;
   preferences?: Partial<import('./prefs').Prefs>;
 };
 export type SavedAddress = { id: number; label: string; address: string; lat: number | null; lng: number | null; isDefault: boolean };
