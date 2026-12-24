@@ -44,9 +44,9 @@ export function getClient() {
 }
 export function setClient(c) { claude = c; }
 function getGemini() {
-  // Fail fast (one retry, 25 s per try) so the patient isn't left waiting, then move on to a backup model.
+  // One retry and a 60 s limit per try, so the patient isn't left waiting, then move on to a backup model.
   if (!gemini && process.env.GEMINI_API_KEY) {
-    gemini = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY, httpOptions: { timeout: 25_000, retryOptions: { attempts: 2, initialDelay: 1, maxDelay: 2 } } });
+    gemini = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY, httpOptions: { timeout: 60_000, retryOptions: { attempts: 2, initialDelay: 1, maxDelay: 2 } } });
   }
   return gemini;
 }
@@ -262,7 +262,7 @@ async function discoverGeminiModels(ai) {
 }
 
 /** Busy (503), rate limit or daily quota (429), model not offered on this key (404), or a timeout. */
-const geminiCanFallBack = (e) => [429, 503, 404, 500].includes(e?.status) || /timeout|timed out|abort/i.test(e?.message || '');
+const geminiCanFallBack = (e) => [429, 503, 504, 404, 500].includes(e?.status) || /timeout|timed out|abort/i.test(e?.message || '');
 
 async function chatGemini(turns, here) {
   const ai = getGemini();
@@ -271,11 +271,16 @@ async function chatGemini(turns, here) {
   const models = [GEMINI_MODEL, ...GEMINI_FALLBACKS];
   let m = 0; // once a model answers, the rest of this turn stays on it
   let listed = !!GEMINI_FALLBACKS.length; // only ask Google for its model list when no backups were configured
+  // Short health answers don't need deep reasoning: low thinking keeps replies fast. Dropped for a model that rejects it.
+  const noThinkingConfig = new Set();
   const generate = async () => {
     for (;;) {
+      const config = { systemInstruction: SYSTEM, tools: GEMINI_TOOLS };
+      if (!noThinkingConfig.has(models[m])) config.thinkingConfig = { thinkingLevel: 'LOW' };
       try {
-        return await ai.models.generateContent({ model: models[m], contents, config: { systemInstruction: SYSTEM, tools: GEMINI_TOOLS } });
+        return await ai.models.generateContent({ model: models[m], contents, config });
       } catch (e) {
+        if (e?.status === 400 && /think/i.test(e.message || '') && !noThinkingConfig.has(models[m])) { noThinkingConfig.add(models[m]); continue; }
         if (geminiCanFallBack(e) && m >= models.length - 1 && !listed) {
           listed = true;
           for (const id of await discoverGeminiModels(ai)) if (!models.includes(id)) models.push(id);
