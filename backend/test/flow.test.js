@@ -634,3 +634,27 @@ test('health assistant also works with Gemini (for testing on the free tier)', a
   assistant.setGeminiClient(null);
   delete process.env.GEMINI_API_KEY;
 });
+
+test('health assistant: a busy Gemini model falls back to the next one; errors stay friendly', async () => {
+  const assistant = await import('../src/lib/assistant.js');
+  process.env.GEMINI_API_KEY = 'test';
+  const tried = [];
+  assistant.setGeminiClient({ models: { generateContent: async (req) => {
+    tried.push(req.model);
+    if (req.model === assistant.GEMINI_MODEL) throw Object.assign(new Error('{"error":{"code":503,"message":"high demand"}}'), { status: 503 });
+    return { text: 'Rest and drink water.' };
+  } } });
+  const ok = await call('POST', '/patient/assistant/chat', { token: S.pt, body: { messages: [{ role: 'user', content: 'headache' }] } });
+  assert.equal(ok.status, 200, ok.error);
+  assert.equal(ok.reply, 'Rest and drink water.');
+  assert.deepEqual(tried, [assistant.GEMINI_MODEL, assistant.GEMINI_FALLBACKS[0]]);
+
+  assistant.setGeminiClient({ models: { generateContent: async () => { throw Object.assign(new Error('{"error":{"code":503}}'), { status: 503 }); } } });
+  const busy = await call('POST', '/patient/assistant/chat', { token: S.pt, body: { messages: [{ role: 'user', content: 'headache' }] } });
+  assert.equal(busy.status, 503);
+  assert.match(busy.error, /busy right now/);
+  assert.ok(!busy.error.includes('{'), 'no raw provider error');
+
+  assistant.setGeminiClient(null);
+  delete process.env.GEMINI_API_KEY;
+});

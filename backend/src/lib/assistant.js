@@ -16,6 +16,9 @@ import { VISIBLE, stockLabel } from '../routes/public.js';
 
 export const MODEL = process.env.ASSISTANT_MODEL || 'claude-opus-5-6';
 export const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
+// Tried in order when the main Gemini model is busy, rate-limited or not offered on this key.
+export const GEMINI_FALLBACKS = (process.env.GEMINI_FALLBACK_MODELS ?? 'gemini-flash-latest,gemini-flash-lite-latest')
+  .split(',').map((m) => m.trim()).filter((m) => m && m !== GEMINI_MODEL);
 const MAX_TOOL_ROUNDS = 6;
 
 /** Which provider to use: forced by ASSISTANT_PROVIDER, else Claude if its key is set, else Gemini. */
@@ -40,7 +43,10 @@ export function getClient() {
 }
 export function setClient(c) { claude = c; }
 function getGemini() {
-  if (!gemini && process.env.GEMINI_API_KEY) gemini = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+  // Fail fast (one retry, 25 s per try) so the patient isn't left waiting, then move on to a backup model.
+  if (!gemini && process.env.GEMINI_API_KEY) {
+    gemini = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY, httpOptions: { timeout: 25_000, retryOptions: { attempts: 2, initialDelay: 1, maxDelay: 2 } } });
+  }
   return gemini;
 }
 export function setGeminiClient(c) { gemini = c; }
@@ -176,7 +182,7 @@ export async function chat({ history, patient, here }) {
   const which = provider();
   if (which === 'gemini' && getGemini()) return chatGemini(turns, here);
   if (which === 'claude' && getClient()) return chatClaude(turns, here);
-  throw Object.assign(new Error('The health assistant is not set up yet.'), { status: 503 });
+  throw Object.assign(new Error('The health assistant is not set up yet.'), { notConfigured: true });
 }
 
 const REFUSED = "Sorry, I can't help with that one. For anything urgent, call 112 or go to the nearest hospital; for medicine questions, a pharmacist can help.";
@@ -232,16 +238,28 @@ const GEMINI_TOOLS = [{
   functionDeclarations: TOOLS.map((t) => ({ name: t.name, description: t.description, parametersJsonSchema: t.input_schema })),
 }];
 
+/** Busy (503), rate limit or daily quota (429), model not offered on this key (404), or a timeout. */
+const geminiCanFallBack = (e) => [429, 503, 404, 500].includes(e?.status) || /timeout|timed out|abort/i.test(e?.message || '');
+
 async function chatGemini(turns, here) {
   const ai = getGemini();
   const contents = turns.map((m) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] }));
   const cards = new Map();
+  const models = [GEMINI_MODEL, ...GEMINI_FALLBACKS];
+  let m = 0; // once a model answers, the rest of this turn stays on it
+  const generate = async () => {
+    for (;;) {
+      try {
+        return await ai.models.generateContent({ model: models[m], contents, config: { systemInstruction: SYSTEM, tools: GEMINI_TOOLS } });
+      } catch (e) {
+        if (!geminiCanFallBack(e) || m >= models.length - 1) throw e;
+        console.warn(`Gemini ${models[m]} unavailable (${e.status || e.message}); trying ${models[m + 1]}`);
+        m++;
+      }
+    }
+  };
   for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
-    const response = await ai.models.generateContent({
-      model: GEMINI_MODEL,
-      contents,
-      config: { systemInstruction: SYSTEM, tools: GEMINI_TOOLS },
-    });
+    const response = await generate();
     const calls = response.functionCalls || [];
     if (calls.length && round < MAX_TOOL_ROUNDS) {
       // Send the model's turn back exactly as it came (it can carry signatures Gemini needs).

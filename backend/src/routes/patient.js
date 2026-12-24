@@ -408,8 +408,11 @@ r.post('/assistant/chat', async (req, res) => {
   try {
     res.json(await assistantChat({ history, patient: { firstName: p.first_name, age: p.age }, here }));
   } catch (e) {
-    if (e.status === 503) throw new HttpError(503, e.message);
-    console.error('Health assistant error:', e.message);
+    if (e.notConfigured) throw new HttpError(503, e.message);
+    console.error('Health assistant error:', e.status || '', e.message);
+    // Short, patient-friendly messages; the provider's raw error stays in the server log.
+    if (e.status === 429) throw new HttpError(503, 'The health assistant has reached its limit for now. Please try again later.');
+    if (e.status === 503 || e.status === 529 || /timeout|timed out|abort/i.test(e.message || '')) throw new HttpError(503, 'The health assistant is busy right now. Please try again in a minute.');
     throw new HttpError(502, 'The health assistant is unavailable right now. Please try again in a moment.');
   }
 });
