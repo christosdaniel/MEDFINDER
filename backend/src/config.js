@@ -5,9 +5,15 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const isProd = process.env.NODE_ENV === 'production';
 
-if (isProd && !process.env.JWT_SECRET) {
-  throw new Error('JWT_SECRET must be set in production');
+if (isProd && (process.env.JWT_SECRET || '').length < 32) {
+  throw new Error('JWT_SECRET must be set to at least 32 random characters in production');
 }
+const corsOrigins = (process.env.CORS_ORIGINS || '*').split(',').map((s) => s.trim()).filter(Boolean);
+if (isProd && corsOrigins.includes('*')) {
+  throw new Error('CORS_ORIGINS must list your app addresses in production ("*" is not allowed)');
+}
+const dataKey = process.env.DATA_ENCRYPTION_KEY ? Buffer.from(process.env.DATA_ENCRYPTION_KEY, 'base64') : null;
+if (dataKey && dataKey.length !== 32) throw new Error('DATA_ENCRYPTION_KEY must be 32 random bytes, base64 encoded');
 
 export const config = {
   isProd,
@@ -18,10 +24,20 @@ export const config = {
   // Where PGlite keeps its data locally; 'memory://' for a throwaway database (tests).
   pgliteDir: process.env.PGLITE_DIR || path.join(root, 'data', 'pglite'),
   // Comma separated list; "*" allows any origin (fine for local development).
-  corsOrigins: (process.env.CORS_ORIGINS || '*').split(',').map((s) => s.trim()),
-  // In development the OTP is returned in the API response so you can test without SMS.
-  // Set EXPOSE_DEV_OTP=true on a hosted demo until an SMS provider is connected.
-  exposeDevOtp: process.env.EXPOSE_DEV_OTP === 'true' || (!isProd && process.env.EXPOSE_DEV_OTP !== 'false'),
+  corsOrigins,
+  // Outside production the code is returned in the API response so you can test without email/SMS.
+  // Production never returns codes, whatever EXPOSE_DEV_OTP says.
+  exposeDevOtp: !isProd && process.env.EXPOSE_DEV_OTP !== 'false',
+  // Key for encrypting private files and 2FA secrets (32 bytes, base64).
+  dataKey,
+  // Set to true once the AI assistant runs on a paid plan that doesn't train on your data.
+  aiNoTraining: process.env.AI_NO_TRAINING === 'true',
+  email: {
+    provider: process.env.EMAIL_PROVIDER || (process.env.BREVO_API_KEY ? 'brevo' : process.env.SMTP_HOST ? 'smtp' : 'console'),
+    brevoKey: process.env.BREVO_API_KEY || '',
+    from: process.env.EMAIL_FROM || '',
+    smtp: { host: process.env.SMTP_HOST || '', port: Number(process.env.SMTP_PORT || 587), user: process.env.SMTP_USER || '', pass: process.env.SMTP_PASS || '' },
+  },
   admin: {
     email: process.env.ADMIN_EMAIL || 'admin@medfinder.gh',
     password: process.env.ADMIN_PASSWORD || 'Admin@123',
