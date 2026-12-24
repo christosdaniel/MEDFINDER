@@ -13,6 +13,7 @@ import patientRoutes from './routes/patient.js';
 import pharmacyRoutes from './routes/pharmacy.js';
 import adminRoutes from './routes/admin.js';
 import syncRoutes from './routes/sync.js';
+import { filesRoutes } from './modules/files/files.routes.js';
 
 export function createApp() {
   registerAuditSubscribers(bus, createAuditRepo(db));
@@ -37,6 +38,7 @@ export function createApp() {
   app.use('/api/pharmacy', pharmacyRoutes);
   app.use('/api/admin', adminRoutes);
   app.use('/api/sync', syncRoutes);
+  app.use('/api/files', filesRoutes());
 
   app.use('/api', (_req, _res, next) => next(new HttpError(404, 'Endpoint not found')));
 
