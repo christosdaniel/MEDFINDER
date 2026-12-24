@@ -46,9 +46,13 @@ const S = {};
 test('pharmacy registers and is pending', async () => {
   const r = await call('POST', '/pharmacy/auth/register', { body: {
     name: 'Test Pharmacy', ownerName: 'Kojo', email: 'TEST@ph.gh', phone: '0201112222', password: 'secret123',
-    licenseNumber: 'PC/1', address: '1 Ring Road', area: 'Osu', lat: 5.556, lng: -0.18, offersDelivery: true, deliveryFee: 10,
+    licenseNumber: 'PC/1', address: '1 Ring Road', area: 'Osu', lat: 5.556, lng: -0.18, offersDelivery: true, deliveryFee: 10, acceptTerms: true,
   } });
   assert.equal(r.status, 201, r.error);
+  assert.equal(r.needsVerification, true);
+  const v = await call('POST', '/pharmacy/auth/verify-email', { body: { email: r.email, code: r.devOtp } });
+  assert.equal(v.status, 200, v.error);
+  Object.assign(r, v);
   assert.equal(r.pharmacy.approvalStatus, 'pending');
   assert.equal(r.pharmacy.phone, '+233201112222');
   S.ph = r.token;
@@ -115,20 +119,20 @@ test('admin approves the pharmacy', async () => {
 });
 
 test('patient signs up with OTP and is remembered', async () => {
-  const reg = await call('POST', '/patient/auth/register', { body: { firstName: 'Ama', lastName: 'Mensah', phone: '024 123 4567', password: 'pass123' } });
+  const reg = await call('POST', '/patient/auth/register', { body: { firstName: 'Ama', lastName: 'Mensah', phone: '024 123 4567', email: 'ama@test.gh', password: 'pass1234', acceptTerms: true } });
   assert.equal(reg.status, 201, reg.error);
-  assert.equal(reg.phone, '+233241234567');
+  assert.equal(reg.email, 'ama@test.gh');
   assert.match(reg.devOtp, /^\d{6}$/);
-  const wrong = await call('POST', '/patient/auth/verify-otp', { body: { phone: reg.phone, code: '000000' === reg.devOtp ? '111111' : '000000' } });
+  const wrong = await call('POST', '/patient/auth/verify-email', { body: { email: reg.email, code: '000000' === reg.devOtp ? '111111' : '000000' } });
   assert.equal(wrong.status, 400);
-  const v = await call('POST', '/patient/auth/verify-otp', { body: { phone: reg.phone, code: reg.devOtp } });
+  const v = await call('POST', '/patient/auth/verify-email', { body: { email: reg.email, code: reg.devOtp } });
   assert.equal(v.status, 200, v.error);
   S.pt = v.token;
   const me = await call('GET', '/patient/me', { token: S.pt });
   assert.equal(me.patient.firstName, 'Ama');
-  const login = await call('POST', '/patient/auth/login', { body: { phone: '0241234567', password: 'pass123' } });
+  const login = await call('POST', '/patient/auth/login', { body: { login: '0241234567', password: 'pass1234' } });
   assert.ok(login.token);
-  const dup = await call('POST', '/patient/auth/register', { body: { firstName: 'A', lastName: 'B', phone: '0241234567', password: 'pass123' } });
+  const dup = await call('POST', '/patient/auth/register', { body: { firstName: 'A', lastName: 'B', phone: '0241234567', email: 'other@test.gh', password: 'pass1234', acceptTerms: true } });
   assert.equal(dup.status, 409);
 });
 

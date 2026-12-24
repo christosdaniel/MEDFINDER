@@ -4,7 +4,11 @@ import { Router } from 'express';
 import multer from 'multer';
 import crypto from 'node:crypto';
 import { db, tx, getSetting } from '../db.js';
-import { startSession, hashPassword, checkPassword, requireAuth, rateLimit } from '../lib/auth.js';
+import { pharmacyAuthRoutes } from '../modules/identity/pharmacy-auth.routes.js';
+import { securityRoutes } from '../modules/identity/security.routes.js';
+import { changePassword } from '../modules/identity/login.js';
+import { POLICY_VERSION } from '../modules/privacy/policy-version.js';
+import { hashPassword, checkPassword, requireAuth, rateLimit } from '../lib/auth.js';
 import { validate, normalizePhone, PHONE_RE, EMAIL_RE, bad, notFound, forbidden, HttpError } from '../lib/http.js';
 import { notify, fireRestockAlerts, lowStockCheck } from '../lib/notify.js';
 import { readStockFile, detectMapping, normaliseRows, applyStock, upsertMedicine, COLUMN_ALIASES } from '../lib/stockImport.js';
@@ -77,42 +81,39 @@ const columnMap = {
 };
 
 // ---------- Auth ----------
-r.post('/auth/register', rateLimit({ max: 10 }), async (req, res) => {
-  const body = { ...req.body, phone: normalizePhone(req.body?.phone), whatsapp: normalizePhone(req.body?.whatsapp) || undefined };
-  const v = validate(body, {
-    ...profileRules,
-    name: { required: true, max: 120 },
-    ownerName: { required: true, max: 120 },
-    email: { required: true, pattern: EMAIL_RE, message: 'must be a valid email' },
-    phone: { required: true, pattern: PHONE_RE, message: 'must be a valid phone number' },
-    password: { required: true, min: 8, max: 100 },
-    licenseNumber: { required: true, max: 60 },
-    address: { required: true, max: 300 },
-  });
-  const email = v.email.toLowerCase();
-  if ((await db.get('SELECT id FROM pharmacies WHERE email = ?', email))) throw new HttpError(409, 'A pharmacy with this email already exists. Please log in.');
-  const trialDays = Number(await getSetting('trial_days') || 30);
-  const fields = Object.keys(columnMap).filter((k) => v[k] !== undefined);
-  const id = Number((await db.get(`INSERT INTO pharmacies (email, password_hash, subscription_expires_at, sync_key, ${fields.map((k) => columnMap[k]).join(', ')})
-      VALUES (?, ?, now() + ?::interval, ?, ${fields.map(() => '?').join(', ')}) RETURNING id`, email, await hashPassword(v.password), `${trialDays} days`, `mfsync_${crypto.randomBytes(24).toString('hex')}`,
-      ...fields.map((k) => (typeof v[k] === 'boolean' ? (v[k] ? 1 : 0) : v[k])))).id);
-  // Let every admin know there is a new request to review.
-  for (const a of (await db.all('SELECT id FROM admins'))) {
-    await notify('admin', a.id, 'pharmacy_request', 'New pharmacy request', `${v.name} (${v.area || v.city || 'Ghana'}) is waiting for approval.`, { pharmacyId: id });
-  }
-  const p = (await db.get('SELECT * FROM pharmacies WHERE id = ?', id));
-  res.status(201).json({ token: await startSession('pharmacy', id, req), pharmacy: pharmacyProfile(p) });
-});
+const registrationRules = {
+  ...profileRules,
+  name: { required: true, max: 120 },
+  ownerName: { required: true, max: 120 },
+  email: { required: true, pattern: EMAIL_RE, message: 'must be a valid email' },
+  phone: { required: true, pattern: PHONE_RE, message: 'must be a valid phone number' },
+  password: { required: true, max: 100 },
+  licenseNumber: { required: true, max: 60 },
+  address: { required: true, max: 300 },
+};
 
-r.post('/auth/login', rateLimit({ max: 10 }), async (req, res) => {
-  const v = validate(req.body, { email: { required: true }, password: { required: true } });
-  const p = (await db.get('SELECT * FROM pharmacies WHERE email = ?', v.email.toLowerCase()));
-  if (!p || !(await checkPassword(v.password, p.password_hash))) throw new HttpError(401, 'Wrong email or password');
-  res.json({ token: await startSession('pharmacy', p.id, req), pharmacy: pharmacyProfile(p) });
-});
+// ---------- Auth (sign-up, sign-in, codes, 2FA) lives in the identity module ----------
+r.use('/auth', pharmacyAuthRoutes({
+  pharmacyProfile,
+  validateRegistration: (b) => validate({ ...b, phone: normalizePhone(b?.phone), whatsapp: normalizePhone(b?.whatsapp) || undefined }, registrationRules),
+  async createPharmacy(v, passwordHash) {
+    const trialDays = Number(await getSetting('trial_days') || 30);
+    const fields = Object.keys(columnMap).filter((k) => v[k] !== undefined);
+    return Number((await db.get(`INSERT INTO pharmacies (email, password_hash, subscription_expires_at, sync_key, consent_version, consented_at, ${fields.map((k) => columnMap[k]).join(', ')})
+        VALUES (?, ?, now() + ?::interval, ?, ?, now(), ${fields.map(() => '?').join(', ')}) RETURNING id`, v.email, passwordHash, `${trialDays} days`, `mfsync_${crypto.randomBytes(24).toString('hex')}`, POLICY_VERSION,
+        ...fields.map((k) => (typeof v[k] === 'boolean' ? (v[k] ? 1 : 0) : v[k])))).id);
+  },
+  // Let every admin know there is a new request to review, once the email is confirmed.
+  async onVerified(p) {
+    for (const a of (await db.all('SELECT id FROM admins'))) {
+      await notify('admin', a.id, 'pharmacy_request', 'New pharmacy request', `${p.name} (${p.area || p.city || 'Ghana'}) is waiting for approval.`, { pharmacyId: p.id });
+    }
+  },
+}));
 
 // ---------- Signed-in pharmacy ----------
 r.use(requireAuth('pharmacy'));
+r.use('/security', securityRoutes('pharmacy'));
 
 const me = async (req) => {
   const p = (await db.get('SELECT * FROM pharmacies WHERE id = ?', req.user.id));
@@ -189,10 +190,7 @@ r.delete('/me/cover', async (req, res) => {
 });
 
 r.post('/me/password', async (req, res) => {
-  const v = validate(req.body, { currentPassword: { required: true }, newPassword: { required: true, min: 8, max: 100 } });
-  const p = await me(req);
-  if (!(await checkPassword(v.currentPassword, p.password_hash))) throw bad('Current password is incorrect');
-  (await db.run('UPDATE pharmacies SET password_hash = ? WHERE id = ?', await hashPassword(v.newPassword), p.id));
+  await changePassword('pharmacy', req, req.body?.currentPassword, req.body?.newPassword);
   res.json({ ok: true });
 });
 

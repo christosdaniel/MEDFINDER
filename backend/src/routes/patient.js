@@ -1,18 +1,19 @@
 // Patient accounts (sign up, OTP verification, login that is remembered),
 // orders, notifications, restock alerts and complaints.
 import { Router } from 'express';
-import bcrypt from 'bcryptjs';
 import crypto from 'node:crypto';
 import { db, tx } from '../db.js';
 import { config } from '../config.js';
-import { startSession, hashPassword, checkPassword, requireAuth, rateLimit } from '../lib/auth.js';
+import { checkPassword, requireAuth } from '../lib/auth.js';
 import { validate, normalizePhone, PHONE_RE, EMAIL_RE, bad, notFound, HttpError } from '../lib/http.js';
 import { notify } from '../lib/notify.js';
-import { sendSms } from '../lib/sms.js';
 import { VISIBLE } from './public.js';
 import { serializeOrder, loadOrder, loadOrders } from './orders-common.js';
 import { imageUpload, saveImage, deleteImage } from '../lib/images.js';
 import { mergePrefs, readPrefs, PATIENT_PREFS } from '../lib/preferences.js';
+import { patientAuthRoutes } from '../modules/identity/patient-auth.routes.js';
+import { securityRoutes } from '../modules/identity/security.routes.js';
+import { changePassword } from '../modules/identity/login.js';
 import { chat as assistantChat } from '../lib/assistant.js';
 
 const r = Router();
@@ -31,113 +32,25 @@ export function patientProfile(p) {
     lat: p.lat,
     lng: p.lng,
     phoneVerified: !!p.phone_verified,
+    emailVerified: !!p.email_verified,
+    emailMissing: !p.email,
+    passwordWeak: !!p.password_weak,
+    twoFactor: !!p.totp_enabled,
     preferences: readPrefs(p.preferences, PATIENT_PREFS),
     createdAt: p.created_at,
     avatarImageId: p.avatar_image_id ?? null,
   };
 }
 
-async function issueOtp(phone, purpose) {
-  const code = String(crypto.randomInt(100000, 1000000));
-  (await db.run(`UPDATE otp_codes SET used = 1 WHERE phone = ? AND purpose = ? AND used = 0`, phone, purpose));
-  (await db.run(`INSERT INTO otp_codes (phone, code_hash, purpose, expires_at) VALUES (?, ?, ?, now() + interval '10 minutes')`, phone, await bcrypt.hash(code, 8), purpose));
-  await sendSms(phone, `Your MedFinder code is ${code}. It expires in 10 minutes.`);
-  return config.exposeDevOtp ? { devOtp: code } : {};
-}
-
-async function consumeOtp(phone, purpose, code) {
-  const row = (await db.get(`SELECT * FROM otp_codes WHERE phone = ? AND purpose = ? AND used = 0 AND expires_at > now() ORDER BY id DESC LIMIT 1`, phone, purpose));
-  if (!row) throw bad('Code expired. Request a new one.');
-  if (row.attempts >= 5) throw bad('Too many wrong attempts. Request a new code.');
-  if (!(await bcrypt.compare(String(code), row.code_hash))) {
-    (await db.run('UPDATE otp_codes SET attempts = attempts + 1 WHERE id = ?', row.id));
-    throw bad('Incorrect code');
-  }
-  (await db.run('UPDATE otp_codes SET used = 1 WHERE id = ?', row.id));
-}
-
-async function session(p, req) {
-  (await db.run(`UPDATE patients SET last_login_at = now() WHERE id = ?`, p.id));
-  return { token: await startSession('patient', p.id, req), patient: patientProfile(p) };
-}
-
-const phoneRule = { required: true, pattern: PHONE_RE, message: 'must be a valid phone number e.g. 024 123 4567' };
-
-// ---------- Auth ----------
-r.post('/auth/register', rateLimit({ max: 10 }), async (req, res) => {
-  const body = { ...req.body, phone: normalizePhone(req.body?.phone) };
-  const v = validate(body, {
-    firstName: { required: true, max: 60 },
-    lastName: { required: true, max: 60 },
-    phone: phoneRule,
-    password: { required: true, min: 6, max: 100 },
-    email: { pattern: EMAIL_RE, message: 'must be a valid email' },
-    age: { type: 'number', min: 1, max: 120, int: true },
-  });
-  const existing = (await db.get('SELECT * FROM patients WHERE phone = ?', v.phone));
-  if (existing?.phone_verified) throw new HttpError(409, 'An account with this phone number already exists. Please log in.');
-  const hash = await hashPassword(v.password);
-  if (existing) {
-    (await db.run(`UPDATE patients SET first_name = ?, last_name = ?, email = ?, age = ?, password_hash = ? WHERE id = ?`, v.firstName, v.lastName, v.email ?? null, v.age ?? null, hash, existing.id));
-  } else {
-    (await db.run(`INSERT INTO patients (first_name, last_name, phone, email, age, password_hash) VALUES (?, ?, ?, ?, ?, ?)`, v.firstName, v.lastName, v.phone, v.email ?? null, v.age ?? null, hash));
-  }
-  res.status(201).json({ needsVerification: true, phone: v.phone, ...(await issueOtp(v.phone, 'verify')) });
-});
-
-r.post('/auth/verify-otp', rateLimit({ max: 15 }), async (req, res) => {
-  const phone = normalizePhone(req.body?.phone);
-  const v = validate({ ...req.body, phone }, { phone: phoneRule, code: { required: true, pattern: /^\d{6}$/, message: 'must be 6 digits' } });
-  const p = (await db.get('SELECT * FROM patients WHERE phone = ?', v.phone));
-  if (!p) throw notFound('Account not found');
-  await consumeOtp(v.phone, 'verify', v.code);
-  (await db.run('UPDATE patients SET phone_verified = 1 WHERE id = ?', p.id));
-  if (!p.phone_verified) {
-    await notify('patient', p.id, 'welcome', `Welcome to MedFinder, ${p.first_name}!`, 'Search for any medicine to see which pharmacies near you have it in stock.');
-  }
-  res.json(await session({ ...p, phone_verified: 1 }, req));
-});
-
-r.post('/auth/resend-otp', rateLimit({ max: 5 }), async (req, res) => {
-  const phone = normalizePhone(req.body?.phone);
-  const purpose = req.body?.purpose === 'reset' ? 'reset' : 'verify';
-  const p = (await db.get('SELECT id FROM patients WHERE phone = ?', phone));
-  if (!p) throw notFound('Account not found');
-  res.json({ sent: true, ...(await issueOtp(phone, purpose)) });
-});
-
-r.post('/auth/login', rateLimit({ max: 10 }), async (req, res) => {
-  const phone = normalizePhone(req.body?.phone);
-  const v = validate({ ...req.body, phone }, { phone: phoneRule, password: { required: true } });
-  const p = (await db.get('SELECT * FROM patients WHERE phone = ?', v.phone));
-  if (!p || !(await checkPassword(v.password, p.password_hash))) throw new HttpError(401, 'Wrong phone number or password');
-  if (p.status === 'suspended') throw new HttpError(403, 'This account has been suspended. Contact support.');
-  if (!p.phone_verified) {
-    return res.json({ needsVerification: true, phone: p.phone, ...(await issueOtp(p.phone, 'verify')) });
-  }
-  res.json(await session(p, req));
-});
-
-r.post('/auth/forgot-password', rateLimit({ max: 5 }), async (req, res) => {
-  const phone = normalizePhone(req.body?.phone);
-  const p = (await db.get('SELECT id FROM patients WHERE phone = ?', phone));
-  // Same response whether or not the account exists.
-  const extra = p ? await issueOtp(phone, 'reset') : {};
-  res.json({ sent: true, phone, ...extra });
-});
-
-r.post('/auth/reset-password', rateLimit({ max: 10 }), async (req, res) => {
-  const phone = normalizePhone(req.body?.phone);
-  const v = validate({ ...req.body, phone }, { phone: phoneRule, code: { required: true }, password: { required: true, min: 6, max: 100 } });
-  const p = (await db.get('SELECT * FROM patients WHERE phone = ?', v.phone));
-  if (!p) throw bad('Code expired. Request a new one.');
-  await consumeOtp(v.phone, 'reset', v.code);
-  (await db.run('UPDATE patients SET password_hash = ?, phone_verified = 1 WHERE id = ?', await hashPassword(v.password), p.id));
-  res.json(await session({ ...p, phone_verified: 1 }, req));
-});
+// ---------- Auth (sign-up, sign-in, codes, 2FA) lives in the identity module ----------
+r.use('/auth', patientAuthRoutes({
+  patientProfile,
+  onVerified: (p) => notify('patient', p.id, 'welcome', `Welcome to MedFinder, ${p.first_name}!`, 'Search for any medicine to see which pharmacies near you have it in stock.'),
+}));
 
 // ---------- Everything below needs a signed-in patient ----------
 r.use(requireAuth('patient'));
+r.use('/security', securityRoutes('patient'));
 
 const me = async (req) => (await db.get('SELECT * FROM patients WHERE id = ?', req.user.id));
 
@@ -220,10 +133,7 @@ r.delete('/me/avatar', async (req, res) => {
 });
 
 r.post('/me/password', async (req, res) => {
-  const v = validate(req.body, { currentPassword: { required: true }, newPassword: { required: true, min: 6, max: 100 } });
-  const p = await me(req);
-  if (!(await checkPassword(v.currentPassword, p.password_hash))) throw bad('Current password is incorrect');
-  (await db.run('UPDATE patients SET password_hash = ? WHERE id = ?', await hashPassword(v.newPassword), p.id));
+  await changePassword('patient', req, req.body?.currentPassword, req.body?.newPassword);
   res.json({ ok: true });
 });
 

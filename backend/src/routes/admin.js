@@ -2,7 +2,10 @@
 // complaints, switch features on/off for both apps, announcements, settings.
 import { Router } from 'express';
 import { db } from '../db.js';
-import { startSession, hashPassword, checkPassword, requireAuth, rateLimit } from '../lib/auth.js';
+import { adminAuthRoutes } from '../modules/identity/admin-auth.routes.js';
+import { securityRoutes } from '../modules/identity/security.routes.js';
+import { changePassword } from '../modules/identity/login.js';
+import { hashPassword, checkPassword, requireAuth, rateLimit } from '../lib/auth.js';
 import { validate, EMAIL_RE, bad, notFound, HttpError } from '../lib/http.js';
 import { notify } from '../lib/notify.js';
 import { pharmacyProfile } from './pharmacy.js';
@@ -17,14 +20,10 @@ async function audit(req, action, target, details) {
   (await db.run('INSERT INTO audit_log (admin_id, action, target, details) VALUES (?, ?, ?, ?)', req.user.id, action, target ?? null, details ? JSON.stringify(details) : null));
 }
 
-r.post('/auth/login', rateLimit({ max: 10 }), async (req, res) => {
-  const v = validate(req.body, { email: { required: true }, password: { required: true } });
-  const a = (await db.get('SELECT * FROM admins WHERE email = ?', v.email.toLowerCase()));
-  if (!a || !(await checkPassword(v.password, a.password_hash))) throw new HttpError(401, 'Wrong email or password');
-  res.json({ token: await startSession('admin', a.id, req), admin: { id: a.id, name: a.name, email: a.email } });
-});
+r.use('/auth', adminAuthRoutes());
 
 r.use(requireAuth('admin'));
+r.use('/security', securityRoutes('admin'));
 
 r.get('/me', async (req, res) => {
   const a = (await db.get('SELECT id, name, email FROM admins WHERE id = ?', req.user.id));
@@ -298,10 +297,7 @@ r.post('/admins', async (req, res) => {
   res.status(201).json({ ok: true });
 });
 r.post('/me/password', async (req, res) => {
-  const v = validate(req.body, { currentPassword: { required: true }, newPassword: { required: true, min: 8 } });
-  const a = (await db.get('SELECT * FROM admins WHERE id = ?', req.user.id));
-  if (!(await checkPassword(v.currentPassword, a.password_hash))) throw bad('Current password is incorrect');
-  (await db.run('UPDATE admins SET password_hash = ? WHERE id = ?', await hashPassword(v.newPassword), a.id));
+  await changePassword('admin', req, req.body?.currentPassword, req.body?.newPassword);
   res.json({ ok: true });
 });
 r.get('/audit', async (_req, res) => {

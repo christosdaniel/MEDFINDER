@@ -3,6 +3,7 @@ import cors from 'cors';
 import helmet from 'helmet';
 import { config } from './config.js';
 import { db } from './db.js';
+import { identity } from './modules/identity/index.js';
 import { HttpError } from './lib/http.js';
 import publicRoutes from './routes/public.js';
 import patientRoutes from './routes/patient.js';
@@ -24,7 +25,9 @@ export function createApp() {
 
   app.get('/api/health', (_req, res) => res.json({ ok: true, service: 'medfinder-api', time: new Date().toISOString(),
     // 'postgres' = Supabase/DATABASE_URL (permanent); 'embedded' = temporary, wiped when the server restarts.
-    database: db.kind === 'postgres' ? 'postgres' : 'embedded' }));
+    database: db.kind === 'postgres' ? 'postgres' : 'embedded',
+    // How sign-up codes are delivered: email | sms | console (local testing) | unavailable.
+    codes: identity.codes.status() }));
   app.use('/api', publicRoutes);
   app.use('/api/patient', patientRoutes);
   app.use('/api/pharmacy', pharmacyRoutes);

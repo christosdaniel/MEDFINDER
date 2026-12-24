@@ -1,4 +1,5 @@
 import { db } from '../db.js';
+import { config } from '../config.js';
 import { HttpError } from './http.js';
 import { identity, deviceLabel } from '../modules/identity/index.js';
 
@@ -44,6 +45,7 @@ export function requireAuth(...roles) {
 const buckets = new Map();
 export function rateLimit({ windowMs = 60_000, max = 10 } = {}) {
   return (req, _res, next) => {
+    if (process.env.RATE_LIMIT_DISABLED === '1' && !config.isProd) return next(); // tests only
     const key = `${req.ip}:${req.baseUrl}${req.path}`;
     const now = Date.now();
     const b = buckets.get(key) || { count: 0, reset: now + windowMs };
