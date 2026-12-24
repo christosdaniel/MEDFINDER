@@ -5,6 +5,7 @@ import { db } from '../../db.js';
 import { rateLimit } from '../../lib/auth.js';
 import { validate, normalizePhone, PHONE_RE, EMAIL_RE, bad, HttpError } from '../../lib/http.js';
 import { identity } from './index.js';
+import { bus } from '../../core/events.js';
 import { hashPassword, checkPasswordPolicy } from './passwords.js';
 import { loginWithPassword, finishLogin, twoFactorHandler, resetPassword, normEmail } from './login.js';
 import { POLICY_VERSION } from '../privacy/policy-version.js';
@@ -57,6 +58,7 @@ export function patientAuthRoutes({ patientProfile, onVerified }) {
       id = (await db.get(`INSERT INTO patients (first_name, last_name, phone, email, age, password_hash, consent_version, consented_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, now()) RETURNING id`, v.firstName, v.lastName, v.phone, v.email, v.age ?? null, hash, POLICY_VERSION)).id;
     }
+    await bus.emit('account.registered', { actorType: 'patient', actorId: id, ip: req.ip });
     res.status(201).json(await sendVerify({ id, email: v.email }));
   });
 

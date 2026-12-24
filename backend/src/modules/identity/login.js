@@ -2,6 +2,7 @@
 // optional two-step login challenge, and password changes.
 import bcrypt from 'bcryptjs';
 import { HttpError, bad } from '../../lib/http.js';
+import { bus } from '../../core/events.js';
 import { startSession } from '../../lib/auth.js';
 import { identity, deviceLabel } from './index.js';
 import { checkPassword, checkPasswordPolicy, hashPassword } from './passwords.js';
@@ -21,6 +22,7 @@ export async function finishLogin(type, row, req, respond) {
     const challenge = await identity.totp.createChallenge({ accountType: type, accountId: row.id, device: deviceLabel(req), ip: req.ip });
     return { needs2fa: true, challenge };
   }
+  await bus.emit('auth.login', { actorType: type, actorId: row.id, ip: req.ip });
   return respond(row, await startSession(type, row.id, req));
 }
 
@@ -34,7 +36,7 @@ export async function loginWithPassword({ type, row, password, req, wrong, respo
   if (!row || !row.password_hash) { await checkPassword(password, DUMMY_HASH); throw new HttpError(401, wrong); }
   if (lockout.isLocked(row)) throw new HttpError(401, wrong);
   if (!(await checkPassword(password, row.password_hash))) {
-    const { lockedNow } = await lockout.recordFailure(type, row);
+    const { lockedNow } = await lockout.recordFailure(type, row, { ip: req.ip });
     if (lockedNow && row.email) await identity.email.send({ to: row.email, ...lockNotice() }).catch((e) => console.error('Lock notice not sent:', e.message));
     throw new HttpError(401, wrong);
   }
@@ -51,6 +53,7 @@ export const twoFactorHandler = (type, respond) => async (req, res) => {
   const done = await identity.totp.completeChallenge(req.body?.challenge, req.body?.code);
   if (done.accountType !== type) throw new HttpError(401, 'This sign-in has expired. Please sign in again.');
   const row = await identity.repo.getAccount(type, done.accountId);
+  await bus.emit('auth.login', { actorType: type, actorId: row.id, ip: req.ip, details: { twoFactor: true } });
   res.json(await respond(row, await startSession(type, row.id, req)));
 };
 
@@ -62,6 +65,7 @@ export async function changePassword(type, req, current, next) {
   if (problem) throw bad(problem);
   await identity.repo.updateAccount(type, row.id, { password_hash: await hashPassword(next), password_weak: 0 });
   await identity.sessions.revokeAll(type, row.id, { except: req.user.sid });
+  await bus.emit('account.password_changed', { actorType: type, actorId: row.id, ip: req.ip });
 }
 
 /** Set a new password after a reset code; all sessions are signed out. */
@@ -70,6 +74,7 @@ export async function resetPassword(type, row, password) {
   if (problem) throw bad(problem);
   await identity.repo.updateAccount(type, row.id, { password_hash: await hashPassword(password), password_weak: 0, email_verified: 1, failed_logins: 0, locked_until: null, first_failed_at: null });
   await identity.sessions.revokeAll(type, row.id);
+  await bus.emit('account.password_changed', { actorType: type, actorId: row.id, details: { reset: true } });
 }
 
 export const normEmail = (e) => String(e ?? '').trim().toLowerCase();

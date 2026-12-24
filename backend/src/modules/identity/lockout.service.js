@@ -7,7 +7,7 @@ export function createLockout({ repo, bus }) {
   return {
     isLocked: (row) => !!row?.locked_until && new Date(row.locked_until) > new Date(),
 
-    async recordFailure(type, row) {
+    async recordFailure(type, row, { ip } = {}) {
       const fresh = row.first_failed_at && Date.now() - new Date(row.first_failed_at).getTime() < WINDOW_MS;
       const failures = fresh ? row.failed_logins + 1 : 1;
       const lockedNow = failures >= MAX_FAILURES;
@@ -16,7 +16,8 @@ export function createLockout({ repo, bus }) {
         first_failed_at: fresh ? row.first_failed_at : new Date().toISOString(),
         ...(lockedNow ? { locked_until: new Date(Date.now() + WINDOW_MS).toISOString() } : {}),
       });
-      await bus.emit(lockedNow ? 'auth.locked' : 'auth.login_failed', { actorType: type, actorId: row.id });
+      await bus.emit('auth.login_failed', { actorType: type, actorId: row.id, ip });
+      if (lockedNow) await bus.emit('auth.locked', { actorType: type, actorId: row.id, ip });
       return { lockedNow };
     },
 

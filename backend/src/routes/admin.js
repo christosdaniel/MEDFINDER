@@ -2,6 +2,8 @@
 // complaints, switch features on/off for both apps, announcements, settings.
 import { Router } from 'express';
 import { db } from '../db.js';
+import { auditRoutes } from '../modules/audit/audit.routes.js';
+import { createAuditRepo } from '../modules/audit/audit.repository.js';
 import { adminAuthRoutes } from '../modules/identity/admin-auth.routes.js';
 import { securityRoutes } from '../modules/identity/security.routes.js';
 import { changePassword } from '../modules/identity/login.js';
@@ -16,8 +18,9 @@ import { suggestPhotos, importPhoto, enqueuePhotoLookup, lookupStatus, creditTex
 
 const r = Router();
 
+const auditRepo = createAuditRepo(db);
 async function audit(req, action, target, details) {
-  (await db.run('INSERT INTO audit_log (admin_id, action, target, details) VALUES (?, ?, ?, ?)', req.user.id, action, target ?? null, details ? JSON.stringify(details) : null));
+  await auditRepo.insert({ actorType: 'admin', actorId: req.user.id, action, target, details, ip: req.ip });
 }
 
 r.use('/auth', adminAuthRoutes());
@@ -300,9 +303,7 @@ r.post('/me/password', async (req, res) => {
   await changePassword('admin', req, req.body?.currentPassword, req.body?.newPassword);
   res.json({ ok: true });
 });
-r.get('/audit', async (_req, res) => {
-  res.json({ entries: (await db.all(`SELECT l.id, l.action, l.target, l.details, l.created_at AS "createdAt", a.name AS admin FROM audit_log l LEFT JOIN admins a ON a.id = l.admin_id ORDER BY l.id DESC LIMIT 200`)) });
-});
+r.use(auditRoutes(auditRepo));
 r.get('/notifications', async (req, res) => {
   const list = (await db.all(`SELECT id, type, title, body, data, read, created_at AS "createdAt" FROM notifications WHERE recipient_type = 'admin' AND recipient_id = ? ORDER BY id DESC LIMIT 50`, req.user.id));
   res.json({ unread: list.filter((n) => !n.read).length, notifications: list.map((n) => ({ ...n, read: !!n.read, data: n.data ? JSON.parse(n.data) : null })) });

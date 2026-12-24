@@ -4,6 +4,7 @@ import { Router } from 'express';
 import { rateLimit } from '../../lib/auth.js';
 import { bad, HttpError } from '../../lib/http.js';
 import { identity } from './index.js';
+import { bus } from '../../core/events.js';
 import { checkPasswordPolicy, hashPassword } from './passwords.js';
 import { loginWithPassword, finishLogin, twoFactorHandler, resetPassword, normEmail } from './login.js';
 
@@ -23,6 +24,7 @@ export function pharmacyAuthRoutes({ validateRegistration, createPharmacy, pharm
     if (problem) throw bad(problem);
     if (await identity.repo.findByEmail('pharmacy', v.email)) throw new HttpError(409, 'A pharmacy with this email already exists. Please log in.');
     const id = await createPharmacy(v, await hashPassword(v.password));
+    await bus.emit('account.registered', { actorType: 'pharmacy', actorId: id, ip: req.ip });
     res.status(201).json(await sendVerify({ id, email: v.email }));
   });
 

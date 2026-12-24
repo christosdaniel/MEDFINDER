@@ -4,6 +4,9 @@ import helmet from 'helmet';
 import { config } from './config.js';
 import { db } from './db.js';
 import { identity } from './modules/identity/index.js';
+import { bus } from './core/events.js';
+import { registerAuditSubscribers } from './modules/audit/audit.subscribers.js';
+import { createAuditRepo } from './modules/audit/audit.repository.js';
 import { HttpError } from './lib/http.js';
 import publicRoutes from './routes/public.js';
 import patientRoutes from './routes/patient.js';
@@ -12,6 +15,7 @@ import adminRoutes from './routes/admin.js';
 import syncRoutes from './routes/sync.js';
 
 export function createApp() {
+  registerAuditSubscribers(bus, createAuditRepo(db));
   const app = express();
   app.set('trust proxy', 1);
   app.use(cors({ origin: config.corsOrigins.includes('*') ? true : config.corsOrigins }));
