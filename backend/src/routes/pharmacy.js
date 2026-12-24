@@ -195,7 +195,7 @@ r.delete('/me/cover', async (req, res) => {
   res.json({ pharmacy: pharmacyProfile(await me(req)) });
 });
 
-r.post('/me/password', async (req, res) => {
+r.post('/me/password', rateLimit({ max: 10, windowMs: 15 * 60_000 }), async (req, res) => {
   await changePassword('pharmacy', req, req.body?.currentPassword, req.body?.newPassword);
   res.json({ ok: true });
 });

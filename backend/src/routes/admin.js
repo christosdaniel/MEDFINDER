@@ -303,7 +303,7 @@ r.post('/admins', async (req, res) => {
   await audit(req, 'admin.create', v.email);
   res.status(201).json({ ok: true });
 });
-r.post('/me/password', async (req, res) => {
+r.post('/me/password', rateLimit({ max: 10, windowMs: 15 * 60_000 }), async (req, res) => {
   await changePassword('admin', req, req.body?.currentPassword, req.body?.newPassword);
   res.json({ ok: true });
 });

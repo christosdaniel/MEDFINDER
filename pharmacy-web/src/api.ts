@@ -12,6 +12,7 @@ export type Pharmacy = {
   lastSyncAt: string | null; createdAt: string; approvedAt: string | null; logoImageId: number | null;
   coverImageId: number | null; brandColor: string | null;
   preferences: Partial<import('./appearance').Appearance>;
+  emailVerified?: boolean; twoFactor?: boolean; passwordWeak?: boolean; consentNeeded?: boolean;
 };
 
 export type InventoryItem = {

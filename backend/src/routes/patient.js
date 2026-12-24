@@ -4,7 +4,7 @@ import { Router } from 'express';
 import crypto from 'node:crypto';
 import { db, tx } from '../db.js';
 import { config } from '../config.js';
-import { checkPassword, requireAuth } from '../lib/auth.js';
+import { checkPassword, requireAuth, rateLimit } from '../lib/auth.js';
 import { validate, normalizePhone, PHONE_RE, EMAIL_RE, bad, notFound, HttpError } from '../lib/http.js';
 import { notify } from '../lib/notify.js';
 import { VISIBLE } from './public.js';
@@ -150,12 +150,12 @@ r.delete('/me/avatar', async (req, res) => {
   res.json({ patient: patientProfile(await me(req)) });
 });
 
-r.post('/me/password', async (req, res) => {
+r.post('/me/password', rateLimit({ max: 10, windowMs: 15 * 60_000 }), async (req, res) => {
   await changePassword('patient', req, req.body?.currentPassword, req.body?.newPassword);
   res.json({ ok: true });
 });
 
-r.delete('/me', async (req, res) => {
+r.delete('/me', rateLimit({ max: 10, windowMs: 15 * 60_000 }), async (req, res) => {
   const p = await me(req);
   if (!(await checkPassword(String(req.body?.password || ''), p.password_hash))) throw bad('Password is incorrect');
   const open = (await db.get(`SELECT COUNT(*) AS n FROM orders WHERE patient_id = ? AND status IN ('pending','accepted','preparing','ready','out_for_delivery')`, p.id)).n;

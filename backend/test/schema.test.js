@@ -31,3 +31,11 @@ test('schema has the phase-1 tables and columns', async () => {
   await db.run(`INSERT INTO patients (first_name, last_name, phone, email, password_hash) VALUES ('A','B','+233200000001','Ama@Example.com','x')`);
   await assert.rejects(db.run(`INSERT INTO patients (first_name, last_name, phone, email, password_hash) VALUES ('C','D','+233200000002','ama@example.com','x')`));
 });
+
+test('demo pharmacies on a fresh database can sign in without an email code', async () => {
+  await db.run(`DELETE FROM patients`); // the test above used the demo patient's email
+  const { seedDemo } = await import('../src/seed.js');
+  await seedDemo();
+  const unverified = await db.get('SELECT COUNT(*) AS n FROM pharmacies WHERE email_verified = 0');
+  assert.equal(Number(unverified.n), 0);
+});

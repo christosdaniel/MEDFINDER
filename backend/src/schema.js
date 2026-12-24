@@ -342,6 +342,7 @@ ALTER TABLE patients ADD COLUMN IF NOT EXISTS first_failed_at TIMESTAMPTZ;
 ALTER TABLE patients ADD COLUMN IF NOT EXISTS locked_until TIMESTAMPTZ;
 ALTER TABLE patients ADD COLUMN IF NOT EXISTS totp_secret_enc TEXT;
 ALTER TABLE patients ADD COLUMN IF NOT EXISTS totp_enabled INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE patients ADD COLUMN IF NOT EXISTS totp_last_step BIGINT;  -- last authenticator time step used (no replays)
 ALTER TABLE patients ADD COLUMN IF NOT EXISTS backup_codes TEXT;
 ALTER TABLE patients ADD COLUMN IF NOT EXISTS password_weak INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE patients ADD COLUMN IF NOT EXISTS consent_version TEXT;
@@ -352,6 +353,7 @@ ALTER TABLE pharmacies ADD COLUMN IF NOT EXISTS first_failed_at TIMESTAMPTZ;
 ALTER TABLE pharmacies ADD COLUMN IF NOT EXISTS locked_until TIMESTAMPTZ;
 ALTER TABLE pharmacies ADD COLUMN IF NOT EXISTS totp_secret_enc TEXT;
 ALTER TABLE pharmacies ADD COLUMN IF NOT EXISTS totp_enabled INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE pharmacies ADD COLUMN IF NOT EXISTS totp_last_step BIGINT;  -- last authenticator time step used (no replays)
 ALTER TABLE pharmacies ADD COLUMN IF NOT EXISTS backup_codes TEXT;
 ALTER TABLE pharmacies ADD COLUMN IF NOT EXISTS password_weak INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE pharmacies ADD COLUMN IF NOT EXISTS consent_version TEXT;
@@ -362,6 +364,7 @@ ALTER TABLE admins ADD COLUMN IF NOT EXISTS first_failed_at TIMESTAMPTZ;
 ALTER TABLE admins ADD COLUMN IF NOT EXISTS locked_until TIMESTAMPTZ;
 ALTER TABLE admins ADD COLUMN IF NOT EXISTS totp_secret_enc TEXT;
 ALTER TABLE admins ADD COLUMN IF NOT EXISTS totp_enabled INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE admins ADD COLUMN IF NOT EXISTS totp_last_step BIGINT;  -- last authenticator time step used (no replays)
 ALTER TABLE admins ADD COLUMN IF NOT EXISTS backup_codes TEXT;
 ALTER TABLE admins ADD COLUMN IF NOT EXISTS password_weak INTEGER NOT NULL DEFAULT 0;
 CREATE UNIQUE INDEX IF NOT EXISTS idx_patients_email_unique ON patients (lower(email)) WHERE email IS NOT NULL;

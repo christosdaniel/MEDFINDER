@@ -2,7 +2,7 @@
 // verification codes, sessions and 2FA challenges lives here.
 export const TABLE = { patient: 'patients', pharmacy: 'pharmacies', admin: 'admins' };
 const table = (type) => { const t = TABLE[type]; if (!t) throw new Error(`Unknown account type ${type}`); return t; };
-const SECURITY_FIELDS = new Set(['failed_logins', 'first_failed_at', 'locked_until', 'totp_secret_enc', 'totp_enabled', 'backup_codes', 'password_weak', 'email_verified', 'password_hash', 'consent_version', 'consented_at', 'last_login_at', 'phone_verified', 'email']);
+const SECURITY_FIELDS = new Set(['failed_logins', 'first_failed_at', 'locked_until', 'totp_secret_enc', 'totp_enabled', 'totp_last_step', 'backup_codes', 'password_weak', 'email_verified', 'password_hash', 'consent_version', 'consented_at', 'last_login_at', 'phone_verified', 'email']);
 
 export function createIdentityRepo(db) {
   return {

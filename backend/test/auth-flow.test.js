@@ -37,7 +37,8 @@ async function call(method, url, { token, body } = {}) {
   const res = await fetch(base + url, { method, headers: h, body: body ? JSON.stringify(body) : undefined });
   return { status: res.status, ...(await res.json().catch(() => ({}))) };
 }
-const totpCode = (secret) => new OTPAuth.TOTP({ secret: OTPAuth.Secret.fromBase32(secret), period: 30, digits: 6 }).generate();
+// Each authenticator code works once: setup uses the previous step's code, sign-in the current one.
+const totpCode = (secret, steps = 0) => new OTPAuth.TOTP({ secret: OTPAuth.Secret.fromBase32(secret), period: 30, digits: 6 }).generate({ timestamp: Date.now() + steps * 30_000 });
 const S = {};
 const KOFI = { firstName: 'Kofi', lastName: 'Boateng', phone: '020 123 4567', email: ' Kofi@Example.com ', password: 'Sunrise2024x' };
 
@@ -114,7 +115,7 @@ test('locked account answers like a wrong password and emails the owner', async 
 test('2FA login with app code, then with backup code; reused backup code fails', async () => {
   const setup = await call('POST', '/patient/security/2fa/setup', { token: S.kofi });
   assert.equal(setup.status, 200, setup.error);
-  const conf = await call('POST', '/patient/security/2fa/confirm', { token: S.kofi, body: { code: totpCode(setup.secret) } });
+  const conf = await call('POST', '/patient/security/2fa/confirm', { token: S.kofi, body: { code: totpCode(setup.secret, -1) } });
   assert.equal(conf.backupCodes.length, 10);
   const sec = await call('GET', '/patient/security', { token: S.kofi });
   assert.equal(sec.twoFactor, true);
@@ -179,7 +180,7 @@ test('admin 2FA login', async () => {
   const a = await call('POST', '/admin/auth/login', { body: { email: 'admin@test.gh', password: 'Admin@12345' } });
   assert.ok(a.token, a.error);
   const setup = await call('POST', '/admin/security/2fa/setup', { token: a.token });
-  await call('POST', '/admin/security/2fa/confirm', { token: a.token, body: { code: totpCode(setup.secret) } });
+  await call('POST', '/admin/security/2fa/confirm', { token: a.token, body: { code: totpCode(setup.secret, -1) } });
   const l = await call('POST', '/admin/auth/login', { body: { email: 'admin@test.gh', password: 'Admin@12345' } });
   assert.equal(l.needs2fa, true);
   const ok = await call('POST', '/admin/auth/2fa', { body: { challenge: l.challenge, code: totpCode(setup.secret) } });

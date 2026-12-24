@@ -119,14 +119,16 @@ test('totp: setup, verify, backup code once, challenge single use and dies after
   const setup = await t.beginSetup('patient', account);
   assert.match(setup.otpauthUrl, /^otpauth:\/\/totp\//);
   assert.match(setup.qrPng, /^data:image\/png;base64,/);
-  const gen = () => new OTPAuth.TOTP({ secret: OTPAuth.Secret.fromBase32(setup.secret), period: 30, digits: 6 }).generate();
+  // Each authenticator code works once, so use the codes for consecutive 30-second steps.
+  const at = (steps) => new OTPAuth.TOTP({ secret: OTPAuth.Secret.fromBase32(setup.secret), period: 30, digits: 6 }).generate({ timestamp: Date.now() + steps * 30_000 });
+  const gen = () => at(1);
   await assert.rejects(t.confirmSetup('patient', patient.id, '000000'), /Incorrect code/);
-  const { backupCodes } = await t.confirmSetup('patient', patient.id, gen());
+  const { backupCodes } = await t.confirmSetup('patient', patient.id, at(-1));
   assert.equal(backupCodes.length, 10);
   const acc = await repo.getAccount('patient', patient.id);
   assert.equal(acc.totp_enabled, 1);
   assert.ok(!acc.totp_secret_enc.includes(setup.secret));
-  assert.equal(await t.verifyCode('patient', acc, gen()), true);
+  assert.equal(await t.verifyCode('patient', acc, at(0)), true);
   assert.equal(await t.verifyCode('patient', acc, backupCodes[0]), true);
   assert.equal(await t.verifyCode('patient', await repo.getAccount('patient', patient.id), backupCodes[0]), false, 'backup code works once');
 
@@ -140,4 +142,20 @@ test('totp: setup, verify, backup code once, challenge single use and dies after
 
   await t.disable('patient', patient.id);
   assert.equal((await repo.getAccount('patient', patient.id)).totp_enabled, 0);
+});
+
+test('totp: an authenticator code works only once (RFC 6238 replay protection)', async () => {
+  const t = createTotp({ repo, config, bus: createEventBus() });
+  const setup = await t.beginSetup('patient', await repo.getAccount('patient', patient.id));
+  const totp = new OTPAuth.TOTP({ secret: OTPAuth.Secret.fromBase32(setup.secret), period: 30, digits: 6 });
+  const at = (steps) => totp.generate({ timestamp: Date.now() + steps * 30_000 });
+  await t.confirmSetup('patient', patient.id, at(-1));
+  const now = at(0);
+  const ch = await t.createChallenge({ accountType: 'patient', accountId: patient.id });
+  await t.completeChallenge(ch, now);
+  const ch2 = await t.createChallenge({ accountType: 'patient', accountId: patient.id });
+  await assert.rejects(t.completeChallenge(ch2, now), (e) => e.status === 401 && /already used/.test(e.message), 'same code twice');
+  await assert.rejects(t.completeChallenge(ch2, at(-1)), (e) => e.status === 401, 'an older code after a newer one');
+  assert.equal((await t.completeChallenge(ch2, at(1))).accountId, patient.id, 'the next code works');
+  await t.disable('patient', patient.id);
 });

@@ -61,7 +61,7 @@ export default function Layout() {
         </header>
         <div className="content">
           {admin && !admin.twoFactor && loc.pathname !== '/settings' && (
-            <div className="banner" role="status">
+            <div className="banner amber" role="status" style={{ justifyContent: 'space-between', flexWrap: 'wrap', marginBottom: 16 }}>
               <span>Admin accounts can see every pharmacy and patient. Turn on two-step login to protect yours.</span>
               <button className="link-btn" style={{ color: 'inherit', textDecoration: 'underline' }} onClick={() => nav('/settings')}>Turn it on</button>
             </div>
