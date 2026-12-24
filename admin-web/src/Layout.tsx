@@ -6,7 +6,7 @@ import { useAuth } from './auth';
 
 const TITLES: Record<string, string> = {
   '/': 'Overview', '/pharmacies': 'Pharmacies', '/patients': 'Patients', '/orders': 'Orders', '/complaints': 'Complaints',
-  '/app-control': 'App control: features & announcements', '/medicines': 'Medicine catalogue', '/settings': 'Settings & admins',
+  '/app-control': 'App control: features & announcements', '/medicines': 'Medicine catalogue', '/settings': 'Settings & admins', '/audit': 'Security log',
 };
 
 export default function Layout() {
@@ -44,6 +44,7 @@ export default function Layout() {
           {link('/complaints', 'flag', 'Complaints', counts.complaints)}
           {link('/app-control', 'megaphone', 'App control')}
           {link('/medicines', 'pill', 'Medicines')}
+          {link('/audit', 'shield', 'Security log')}
           {link('/settings', 'settings', 'Settings')}
         </nav>
         <div className="sidebar-foot">
@@ -58,7 +59,15 @@ export default function Layout() {
           <h1 className="grow">{title}</h1>
           <NotificationBell load={loadNotifs} markRead={markRead} timeAgo={timeAgo} onOpenItem={(n) => n.data?.pharmacyId && nav(`/pharmacies/${n.data.pharmacyId}`)} />
         </header>
-        <div className="content"><Outlet /></div>
+        <div className="content">
+          {admin && !admin.twoFactor && loc.pathname !== '/settings' && (
+            <div className="banner" role="status">
+              <span>Admin accounts can see every pharmacy and patient. Turn on two-step login to protect yours.</span>
+              <button className="link-btn" style={{ color: 'inherit', textDecoration: 'underline' }} onClick={() => nav('/settings')}>Turn it on</button>
+            </div>
+          )}
+          <Outlet />
+        </div>
       </div>
     </div>
   );

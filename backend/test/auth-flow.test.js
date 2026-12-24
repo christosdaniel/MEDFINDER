@@ -162,6 +162,8 @@ test('pharmacy must verify email before admins are notified; forgot/reset passwo
   assert.equal(v.status, 200, v.error);
   assert.equal(v.pharmacy.approvalStatus, 'pending');
   assert.equal(await notes(), 1);
+  await new Promise((r) => setTimeout(r, 50));
+  assert.ok(await db.get(`SELECT id FROM audit_log WHERE action = 'account.email_verified' AND actor_type = 'pharmacy'`), 'email confirmation is logged');
 
   const f = await call('POST', '/pharmacy/auth/forgot-password', { body: { email: 'ESI@pharm.gh' } });
   assert.equal(f.sent, true);

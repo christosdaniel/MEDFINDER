@@ -74,3 +74,13 @@ test("admin resets a pharmacy's 2FA and it is logged", async () => {
   const bad = await call('POST', '/admin/users/nobody/1/reset-2fa', { token: admin });
   assert.equal(bad.status, 400);
 });
+
+test('admin profile reports two-step login; new admins need a strong password', async () => {
+  const me = await call('GET', '/admin/me', { token: admin });
+  assert.equal(me.admin.twoFactor, true);
+  const weak = await call('POST', '/admin/admins', { token: admin, body: { name: 'B', email: 'b@test.gh', password: 'password1' } });
+  assert.equal(weak.status, 400);
+  const ok = await call('POST', '/admin/admins', { token: admin, body: { name: 'B', email: ' B@Test.gh ', password: 'Ridge-road-42' } });
+  assert.equal(ok.status, 201, ok.error);
+  assert.ok(await db.get(`SELECT id FROM admins WHERE email = 'b@test.gh'`));
+});

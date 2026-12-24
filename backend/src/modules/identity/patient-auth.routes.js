@@ -69,6 +69,7 @@ export function patientAuthRoutes({ patientProfile, onVerified }) {
     await identity.codes.consume({ destination: email, purpose: 'verify_email', code: req.body?.code });
     const firstTime = !verified(p);
     await identity.repo.updateAccount('patient', p.id, { email_verified: 1 });
+    await bus.emit('account.email_verified', { actorType: 'patient', actorId: p.id, ip: req.ip });
     if (firstTime) await onVerified(p);
     res.json(await finishLogin('patient', { ...p, email_verified: 1 }, req, respond));
   });

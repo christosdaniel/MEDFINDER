@@ -35,6 +35,7 @@ export function pharmacyAuthRoutes({ validateRegistration, createPharmacy, pharm
     await identity.codes.consume({ destination: email, purpose: 'verify_email', code: req.body?.code });
     if (!p.email_verified) {
       await identity.repo.updateAccount('pharmacy', p.id, { email_verified: 1 });
+      await bus.emit('account.email_verified', { actorType: 'pharmacy', actorId: p.id, ip: req.ip });
       await onVerified(p);
     }
     res.json(await finishLogin('pharmacy', await identity.repo.getAccount('pharmacy', p.id), req, respond));

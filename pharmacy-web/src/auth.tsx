@@ -34,7 +34,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [refresh, setPharmacy]);
 
   const signIn = (token: string, p: Pharmacy) => { api.setToken(token); setPharmacy(p); };
-  const signOut = () => { api.setToken(null); setPharmacy(null); };
+  // End the session on the server too, then forget it here.
+  const signOut = () => { api.signOut('/pharmacy/security/logout'); setPharmacy(null); };
 
   return <AuthCtx.Provider value={{ pharmacy, ready, features, announcements, signIn, signOut, refresh, setPharmacy }}>{children}</AuthCtx.Provider>;
 }

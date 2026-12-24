@@ -91,6 +91,7 @@ function PharmacyDrawer({ id, onClose, onChanged }: { id: number; onClose: () =>
                 {p.approvalStatus !== 'approved' && <Button icon="check" loading={busy === 'approve'} onClick={() => decide(p.approvalStatus === 'suspended' ? 'reinstate' : 'approve')}>{p.approvalStatus === 'suspended' ? 'Reinstate' : 'Approve & go live'}</Button>}
                 {p.approvalStatus === 'pending' && <Button variant="danger" icon="x" loading={busy === 'reject'} onClick={() => decide('reject')}>Reject</Button>}
                 {p.approvalStatus === 'approved' && <Button variant="danger" icon="alert" loading={busy === 'suspend'} onClick={() => decide('suspend')}>Suspend listing</Button>}
+                {p.twoFactor && <Button variant="ghost" onClick={() => { if (confirm(`Reset two-step login for ${p.name}? Only do this after confirming who they are, for example by phone.`)) api.post(`/admin/users/pharmacy/${p.id}/reset-2fa`).then(() => { toast('Two-step login reset'); reload(); }).catch((e) => toast(e.message, 'err')); }}>Reset two-step login</Button>}
               </div>
             </div>
 

@@ -47,6 +47,12 @@ export function createApi(storageKey: string) {
     getToken,
     setToken,
     setOnUnauthorized: (fn: () => void) => { onUnauthorized = fn; },
+    /** Forget the login here at once, and tell the server to end that session (best effort). */
+    signOut(path: string) {
+      const token = getToken();
+      setToken(null);
+      if (token) fetch(API_URL + path, { method: 'POST', headers: { Authorization: `Bearer ${token}` } }).catch(() => {});
+    },
     get: <T = any>(p: string) => request<T>('GET', p),
     post: <T = any>(p: string, b?: unknown) => request<T>('POST', p, b ?? {}),
     patch: <T = any>(p: string, b?: unknown) => request<T>('PATCH', p, b ?? {}),

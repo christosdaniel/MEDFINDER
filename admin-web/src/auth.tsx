@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { api, type Admin } from './api';
 
-type Ctx = { admin: Admin | null; ready: boolean; signIn: (t: string, a: Admin) => void; signOut: () => void };
+type Ctx = { admin: Admin | null; ready: boolean; signIn: (t: string, a: Admin) => void; signOut: () => void; refresh: () => void };
 const AuthCtx = createContext<Ctx>(null as unknown as Ctx);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -15,8 +15,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   return (
     <AuthCtx.Provider value={{
       admin, ready,
+      refresh: () => { api.get('/admin/me').then((r) => setAdmin(r.admin)).catch(() => {}); },
       signIn: (t, a) => { api.setToken(t); setAdmin(a); },
-      signOut: () => { api.setToken(null); setAdmin(null); },
+      signOut: () => { api.signOut('/admin/security/logout'); setAdmin(null); },
     }}>{children}</AuthCtx.Provider>
   );
 }

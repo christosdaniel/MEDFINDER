@@ -7,6 +7,7 @@ import { createAuditRepo } from '../modules/audit/audit.repository.js';
 import { adminAuthRoutes } from '../modules/identity/admin-auth.routes.js';
 import { securityRoutes } from '../modules/identity/security.routes.js';
 import { changePassword } from '../modules/identity/login.js';
+import { checkPasswordPolicy } from '../modules/identity/passwords.js';
 import { hashPassword, checkPassword, requireAuth, rateLimit } from '../lib/auth.js';
 import { validate, EMAIL_RE, bad, notFound, HttpError } from '../lib/http.js';
 import { notify } from '../lib/notify.js';
@@ -29,8 +30,8 @@ r.use(requireAuth('admin'));
 r.use('/security', securityRoutes('admin'));
 
 r.get('/me', async (req, res) => {
-  const a = (await db.get('SELECT id, name, email FROM admins WHERE id = ?', req.user.id));
-  res.json({ admin: a });
+  const a = (await db.get('SELECT id, name, email, totp_enabled FROM admins WHERE id = ?', req.user.id));
+  res.json({ admin: { id: a.id, name: a.name, email: a.email, twoFactor: !!a.totp_enabled } });
 });
 
 r.get('/stats', async (_req, res) => {
@@ -291,9 +292,12 @@ r.get('/medicines/photo-status', async (_req, res) => {
 });
 
 // ---------- Admin users & audit ----------
-r.get('/admins', async (_req, res) => res.json({ admins: (await db.all('SELECT id, name, email, created_at AS "createdAt" FROM admins')) }));
+r.get('/admins', async (_req, res) => res.json({ admins: (await db.all('SELECT id, name, email, totp_enabled = 1 AS "twoFactor", created_at AS "createdAt" FROM admins ORDER BY id')) }));
 r.post('/admins', async (req, res) => {
-  const v = validate(req.body, { name: { required: true, max: 80 }, email: { required: true, pattern: EMAIL_RE, message: 'must be a valid email' }, password: { required: true, min: 8 } });
+  const v = validate({ ...req.body, email: String(req.body?.email ?? '').trim().toLowerCase() || undefined },
+    { name: { required: true, max: 80 }, email: { required: true, pattern: EMAIL_RE, message: 'must be a valid email' }, password: { required: true, max: 100 } });
+  const problem = checkPasswordPolicy(v.password, { email: v.email });
+  if (problem) throw bad(problem);
   if ((await db.get('SELECT id FROM admins WHERE email = ?', v.email.toLowerCase()))) throw new HttpError(409, 'Admin already exists');
   (await db.run('INSERT INTO admins (name, email, password_hash) VALUES (?, ?, ?)', v.name, v.email.toLowerCase(), await hashPassword(v.password)));
   await audit(req, 'admin.create', v.email);

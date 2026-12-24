@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Badge, Button, Field, PhotoPicker, fmtDate, imageUrl, useToast, PasswordInput } from '@medfinder/web-shared';
+import { Badge, Button, Field, PhotoPicker, SecurityPanel, fmtDate, imageUrl, useToast } from '@medfinder/web-shared';
 import { api } from '../api';
 import { useAuth } from '../auth';
 import LocationPicker from '../components/LocationPicker';
@@ -79,29 +79,7 @@ export default function Profile() {
       </div>
       <div className="row" style={{ justifyContent: 'flex-end' }}><Button type="submit" loading={busy}>Save profile</Button></div>
       <AppearanceCard pharmacy={pharmacy} onChange={setPharmacy} />
-      <ChangePassword />
+      <SecurityPanel api={api} base="/pharmacy/security" />
     </form>
-  );
-}
-
-function ChangePassword() {
-  const toast = useToast();
-  const [cur, setCur] = useState('');
-  const [nw, setNw] = useState('');
-  const [busy, setBusy] = useState(false);
-  const save = async () => {
-    setBusy(true);
-    try { await api.post('/pharmacy/me/password', { currentPassword: cur, newPassword: nw }); toast('Password changed'); setCur(''); setNw(''); }
-    catch (e: any) { toast(e.message, 'err'); } finally { setBusy(false); }
-  };
-  return (
-    <div className="card">
-      <h3>Change password</h3>
-      <div className="grid-3 mt" style={{ alignItems: 'end' }}>
-        <Field label="Current password"><PasswordInput value={cur} onChange={(e) => setCur(e.target.value)} /></Field>
-        <Field label="New password" hint="At least 8 characters"><PasswordInput value={nw} onChange={(e) => setNw(e.target.value)} /></Field>
-        <Button variant="secondary" onClick={save} loading={busy} disabled={!cur || nw.length < 8}>Update password</Button>
-      </div>
-    </div>
   );
 }
