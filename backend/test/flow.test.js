@@ -643,13 +643,18 @@ test('health assistant: a busy Gemini model falls back to the next one; errors s
     tried.push(req.model);
     if (req.model === assistant.GEMINI_MODEL) throw Object.assign(new Error('{"error":{"code":503,"message":"high demand"}}'), { status: 503 });
     return { text: 'Rest and drink water.' };
-  } } });
+  }, list: async () => [
+    { name: 'models/gemini-9-flash-tts', supportedActions: ['generateContent'] },
+    { name: 'models/gemini-2-flash-lite', supportedActions: ['generateContent'] },
+    { name: 'models/gemini-2-flash', supportedActions: ['generateContent'] },
+    { name: 'models/text-embedding-9', supportedActions: ['embedContent'] },
+  ] } });
   const ok = await call('POST', '/patient/assistant/chat', { token: S.pt, body: { messages: [{ role: 'user', content: 'headache' }] } });
   assert.equal(ok.status, 200, ok.error);
   assert.equal(ok.reply, 'Rest and drink water.');
-  assert.deepEqual(tried, [assistant.GEMINI_MODEL, assistant.GEMINI_FALLBACKS[0]]);
+  assert.deepEqual(tried, [assistant.GEMINI_MODEL, 'gemini-2-flash'], 'asks Google for models and picks a full Flash model, not TTS or lite');
 
-  assistant.setGeminiClient({ models: { generateContent: async () => { throw Object.assign(new Error('{"error":{"code":503}}'), { status: 503 }); } } });
+  assistant.setGeminiClient({ models: { generateContent: async () => { throw Object.assign(new Error('{"error":{"code":503}}'), { status: 503 }); }, list: async () => [] } });
   const busy = await call('POST', '/patient/assistant/chat', { token: S.pt, body: { messages: [{ role: 'user', content: 'headache' }] } });
   assert.equal(busy.status, 503);
   assert.match(busy.error, /busy right now/);

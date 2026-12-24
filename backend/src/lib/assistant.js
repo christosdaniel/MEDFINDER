@@ -17,7 +17,8 @@ import { VISIBLE, stockLabel } from '../routes/public.js';
 export const MODEL = process.env.ASSISTANT_MODEL || 'claude-opus-5-6';
 export const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
 // Tried in order when the main Gemini model is busy, rate-limited or not offered on this key.
-export const GEMINI_FALLBACKS = (process.env.GEMINI_FALLBACK_MODELS ?? 'gemini-flash-latest,gemini-flash-lite-latest')
+// If GEMINI_FALLBACK_MODELS isn't set, the server asks Google which Flash models the key can use.
+export const GEMINI_FALLBACKS = String(process.env.GEMINI_FALLBACK_MODELS || '')
   .split(',').map((m) => m.trim()).filter((m) => m && m !== GEMINI_MODEL);
 const MAX_TOOL_ROUNDS = 6;
 
@@ -238,6 +239,28 @@ const GEMINI_TOOLS = [{
   functionDeclarations: TOOLS.map((t) => ({ name: t.name, description: t.description, parametersJsonSchema: t.input_schema })),
 }];
 
+let discovered = null;
+/** Chat-capable Flash models this key can use, newest stable first (cached; retried after a failure). */
+async function discoverGeminiModels(ai) {
+  if (discovered) return discovered;
+  try {
+    const found = [];
+    for await (const model of await ai.models.list({ config: { pageSize: 200 } })) {
+      const id = String(model.name || '').replace(/^models\//, '');
+      const chat = !model.supportedActions || model.supportedActions.includes('generateContent');
+      if (chat && /flash/i.test(id) && !/tts|image|audio|live|embed|vision|exp/i.test(id)) found.push(id);
+    }
+    const version = (id) => Number((/gemini-(\d+(?:\.\d+)?)/.exec(id) || [])[1] || 0);
+    found.sort((a, b) => (/preview/.test(a) - /preview/.test(b)) || /lite/.test(a) - /lite/.test(b) || version(b) - version(a));
+    discovered = found;
+    console.log(`Gemini models available for the assistant: ${found.join(', ') || 'none found'}`);
+    return found;
+  } catch (e) {
+    console.warn('Could not list Gemini models:', e.status || '', e.message);
+    return [];
+  }
+}
+
 /** Busy (503), rate limit or daily quota (429), model not offered on this key (404), or a timeout. */
 const geminiCanFallBack = (e) => [429, 503, 404, 500].includes(e?.status) || /timeout|timed out|abort/i.test(e?.message || '');
 
@@ -247,11 +270,16 @@ async function chatGemini(turns, here) {
   const cards = new Map();
   const models = [GEMINI_MODEL, ...GEMINI_FALLBACKS];
   let m = 0; // once a model answers, the rest of this turn stays on it
+  let listed = !!GEMINI_FALLBACKS.length; // only ask Google for its model list when no backups were configured
   const generate = async () => {
     for (;;) {
       try {
         return await ai.models.generateContent({ model: models[m], contents, config: { systemInstruction: SYSTEM, tools: GEMINI_TOOLS } });
       } catch (e) {
+        if (geminiCanFallBack(e) && m >= models.length - 1 && !listed) {
+          listed = true;
+          for (const id of await discoverGeminiModels(ai)) if (!models.includes(id)) models.push(id);
+        }
         if (!geminiCanFallBack(e) || m >= models.length - 1) throw e;
         console.warn(`Gemini ${models[m]} unavailable (${e.status || e.message}); trying ${models[m + 1]}`);
         m++;
