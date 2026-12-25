@@ -255,3 +255,14 @@ test('read maps AI output to catalogue medicines', async () => {
   assert.equal((await call('POST', `/patient/prescriptions/${S.rxRead}/read`, { token: S.t2 })).status, 404, "someone else's");
   config.aiNoTraining = false;
 });
+
+test('an order closed without a prescription decision no longer reports one as pending', async () => {
+  const r = await order(S.t1, S.phA, [{ medicineId: S.amox, quantity: 1 }]);
+  assert.equal(r.body.order.rx.status, 'pending');
+  assert.equal((await setStatus(S.tA, r.body.order.id, 'rejected')).status, 200);
+  const seen = await call('GET', `/patient/orders/${r.body.order.id}`, { token: S.t1 });
+  assert.equal(seen.body.order.rx.status, 'none');
+  const r2 = await order(S.t1, S.phA, [{ medicineId: S.amox, quantity: 1 }]);
+  await call('POST', `/patient/orders/${r2.body.order.id}/cancel`, { token: S.t1 });
+  assert.equal((await call('GET', `/pharmacy/orders/${r2.body.order.id}`, { token: S.tA })).body.order.rx.status, 'none');
+});

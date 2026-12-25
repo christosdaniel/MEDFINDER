@@ -62,8 +62,10 @@ export const RX_REASONS = {
 export function serializeRx(o) {
   const deleted = !!o.prescription_id && !!o.rx_deleted_at;
   const hasFile = !!o.prescription_id && !deleted;
+  // A decision still "pending" on an order that was declined or cancelled is moot: nothing to wait for.
+  const closed = ['rejected', 'cancelled', 'completed'].includes(o.status);
   return {
-    status: o.rx_status || 'none',
+    status: o.rx_status === 'pending' && closed ? 'none' : (o.rx_status || 'none'),
     reason: o.rx_reason ?? null,
     reasonText: o.rx_reason ? (RX_REASONS[o.rx_reason] || o.rx_note || null) : null,
     checkedAt: o.rx_checked_at ?? null,
