@@ -19,6 +19,8 @@ const TITLES: Record<PickPurpose, string> = { home: 'Choose location', delivery:
 // The search box sits inside its own rounded border; drop the browser's focus box on web.
 const NO_OUTLINE = { outlineStyle: 'none' } as any;
 const SEARCH_DOWN = "Search isn't working right now. Type the address below.";
+// On Home a typed address can't move the pharmacy list (no pin), so point to places that have one.
+const SEARCH_DOWN_HOME = "Search isn't working right now. Use your current location or a saved address.";
 
 export default function LocationPicker() {
   const router = useRouter();
@@ -111,10 +113,11 @@ export default function LocationPicker() {
     setPinFor(a.id); setQ(a.address);
   };
 
+  const canType = purpose !== 'home';
   const confirm = async () => {
     let p = chosen;
     // Typed because search is down: we can't tell where that is, so it goes without a pin (the rider calls).
-    if (down && !mapOn && typed.trim().length >= 5) p = { lat: coords.lat, lng: coords.lng, address: typed.trim(), label: typed.trim().split(',')[0], noPin: true };
+    if (canType && down && !mapOn && typed.trim().length >= 5) p = { lat: coords.lat, lng: coords.lng, address: typed.trim(), label: typed.trim().split(',')[0], noPin: true };
     if (!p) return;
     if (pinFor && patient && !p.current) await api.patch(`/patient/addresses/${pinFor}`, { lat: p.lat, lng: p.lng }).catch(() => {});
     done.current = true;
@@ -132,7 +135,7 @@ export default function LocationPicker() {
   );
   const list = searching && (
     <View style={{ gap: 2 }}>
-      {down ? <Text style={[s.muted, { padding: 12 }]}>{SEARCH_DOWN}</Text>
+      {down ? <Text style={[s.muted, { padding: 12 }]}>{canType ? SEARCH_DOWN : SEARCH_DOWN_HOME}</Text>
         : !results ? <ActivityIndicator color={colors.accent} style={{ padding: 16 }} />
         : results.length === 0 ? <Text style={[s.muted, { padding: 12 }]}>No places found. Try a nearby landmark or area.</Text>
         : results.map((r) => <Row key={r.placeId} icon="location-outline" title={r.main} sub={r.secondary} onPress={() => choose(r)} />)}
@@ -165,7 +168,8 @@ export default function LocationPicker() {
       ) : (
         <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 16 }} keyboardShouldPersistTaps="handled">
           {searching ? list : quick}
-          {down && !mapOn && <Input label="Type the address" value={typed} onChangeText={setTyped} placeholder="House number, street, area, town" multiline />}
+          {down && !mapOn && !canType && quick}
+          {down && !mapOn && canType && <Input label="Type the address" value={typed} onChangeText={setTyped} placeholder="House number, street, area, town" multiline />}
         </ScrollView>
       )}
 
@@ -190,7 +194,7 @@ export default function LocationPicker() {
             </View>
           </View>
         )}
-        <Button title="Confirm location" icon="checkmark" onPress={confirm} disabled={looking || !(chosen || (down && !mapOn && typed.trim().length >= 5))} />
+        <Button title="Confirm location" icon="checkmark" onPress={confirm} disabled={looking || !(chosen || (canType && down && !mapOn && typed.trim().length >= 5))} />
       </View>
     </SafeAreaView>
   );
