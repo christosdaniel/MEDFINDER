@@ -11,6 +11,9 @@ import PrivateImage from '../components/PrivateImage';
 import { addPrescription, type RxSource } from '../lib/prescriptions';
 import MedicineIcon from '../components/MedicineIcon';
 import { useSession } from '../lib/session';
+import { pickLocation } from '../lib/pick';
+import type { Picked } from '../lib/places';
+import { getItem, setItem } from '../lib/storage';
 import { colors, money, font } from '../lib/theme';
 import { payOrder, type PayOptions } from '../lib/payments';
 
@@ -22,14 +25,28 @@ export default function Checkout() {
   const deliverable = !!cart?.pharmacy.offersDelivery && features.delivery !== false;
   const [method, setMethod] = useState<'pickup' | 'delivery'>(prefs.method === 'delivery' && deliverable ? 'delivery' : 'pickup');
   const [saved, setSaved] = useState<SavedAddress[]>([]);
-  const [picked, setPicked] = useState<SavedAddress | null>(null);
+  // Where the order goes: starts as the place chosen on Home, else the default saved address, else the phone's location.
+  const [place, setPlaceTo] = useState<Picked | null>(
+    coords.source === 'picked' ? { lat: coords.lat, lng: coords.lng, address: coords.address || '', label: coords.label || 'Chosen place' }
+      : coords.source === 'gps' ? { lat: coords.lat, lng: coords.lng, address: '', label: 'Current location' } : null);
+  const [directions, setDirections] = useState('');
+  const [forWho, setForWho] = useState<'me' | 'other'>('me');
+  const [rName, setRName] = useState('');
+  const [rPhone, setRPhone] = useState('');
+  const [recipients, setRecipients] = useState<{ name: string; phone: string }[]>([]);
   useEffect(() => {
+    getItem(RECIPIENTS_KEY).then((v) => v && setRecipients(JSON.parse(v))).catch(() => {});
     api.get('/patient/addresses').then((r) => {
       setSaved(r.addresses);
-      const def = r.addresses.find((a: SavedAddress) => a.isDefault);
-      if (def) { setPicked(def); setAddress(def.address); }
+      const def = r.addresses.find((a: SavedAddress) => a.isDefault && a.lat != null && a.lng != null);
+      if (def && coords.source !== 'picked') setPlaceTo({ lat: def.lat!, lng: def.lng!, address: def.address, label: def.label });
     }).catch(() => {});
-  }, []);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const choosePlace = async (a?: SavedAddress) => {
+    if (a && a.lat != null && a.lng != null) { setPlaceTo({ lat: a.lat, lng: a.lng, address: a.address, label: a.label }); return; }
+    const p = await pickLocation({ purpose: 'delivery', start: place && !place.noPin ? place : null, addressId: a?.id });
+    if (p) setPlaceTo(p);
+  };
   const [payment, setPayment] = useState<'cash' | 'momo' | 'online'>('cash');
   const [opts, setOpts] = useState<PayOptions | null>(null);
   const chosePay = useRef(false); // the patient tapped a way to pay
@@ -51,7 +68,6 @@ export default function Checkout() {
       .catch(() => live && setOpts({ online: false, cash: true, cashText: method === 'delivery' ? 'Pay on delivery' : 'Pay at pickup' }));
     return () => { live = false; };
   }, [pharmacyId, method]);
-  const [address, setAddress] = useState(patient?.address || '');
   const [note, setNote] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -69,23 +85,33 @@ export default function Checkout() {
   const subtotal = cart.items.reduce((t, i) => t + i.price * i.quantity, 0);
   const fee = method === 'delivery' ? p.deliveryFee : 0;
   const noWayToPay = !!opts && !opts.online && !opts.cash;
+  const radius = p.deliveryRadiusKm || 0;
+  const away = place && !place.noPin && p.lat != null && p.lng != null ? km(p.lat, p.lng, place.lat, place.lng) : null;
+  const tooFar = method === 'delivery' && radius > 0 && away != null && away > radius;
+  const address = [place?.address || place?.label, directions.trim()].filter(Boolean).join(' · ');
+  const someoneElse = forWho === 'other';
 
-  const place = async () => {
+  const placeOrder = async () => {
     setBusy(true); setError('');
     try {
       const r = await api.post('/patient/orders', {
         pharmacyId: p.id,
         method,
         deliveryAddress: method === 'delivery' ? address : undefined,
-        // A saved address's pin if one was picked (and not edited), else the phone's GPS.
-        deliveryLat: method !== 'delivery' ? undefined : picked?.lat && picked.address === address ? picked.lat : coords.source === 'gps' ? coords.lat : undefined,
-        deliveryLng: method !== 'delivery' ? undefined : picked?.lng && picked.address === address ? picked.lng : coords.source === 'gps' ? coords.lng : undefined,
+        // The pin confirmed in the picker (none when the address was typed without a location).
+        deliveryLat: method === 'delivery' && place && !place.noPin ? place.lat : undefined,
+        deliveryLng: method === 'delivery' && place && !place.noPin ? place.lng : undefined,
+        recipientName: someoneElse ? rName.trim() : undefined,
+        recipientPhone: someoneElse ? rPhone.trim() : undefined,
         paymentMethod: payment,
         note: note || undefined,
         items: cart.items.map((i) => ({ medicineId: i.medicineId, quantity: i.quantity })),
         prescriptionId: cart.prescriptionId ?? undefined,
       });
-      if (method === 'delivery' && address && address !== patient?.address) api.patch('/patient/me', { address }).catch(() => {});
+      if (someoneElse) {
+        const next = [{ name: rName.trim(), phone: rPhone.trim() }, ...recipients.filter((x) => x.phone !== rPhone.trim())].slice(0, 5);
+        setItem(RECIPIENTS_KEY, JSON.stringify(next)).catch(() => {});
+      }
       clearCart();
       if (payment === 'online') {
         // If the patient closes the payment page, the order page offers "Pay now" again.
@@ -117,6 +143,24 @@ export default function Checkout() {
 
           {cart.items.some((i) => i.requiresPrescription) && <AttachPrescription selected={cart.prescriptionId ?? null} onChange={setPrescription} />}
 
+          <Text style={s.h3}>Who is this for?</Text>
+          <View style={{ flexDirection: 'row', gap: 12 }}>
+            <Option active={!someoneElse} icon="person-outline" title="Me" sub={patient ? `${patient.firstName} ${patient.lastName}` : 'Your account'} onPress={() => setForWho('me')} />
+            <Option active={someoneElse} icon="people-outline" title="Someone else" sub="We'll tell the pharmacy" onPress={() => setForWho('other')} />
+          </View>
+          {someoneElse && (
+            <View style={{ gap: 10 }}>
+              {recipients.length > 0 && (
+                <View style={[s.row, { flexWrap: 'wrap', gap: 8 }]}>
+                  {recipients.map((x) => <Chip key={x.phone} label={x.name} icon="person-outline" active={rPhone === x.phone && rName === x.name} onPress={() => { setRName(x.name); setRPhone(x.phone); }} />)}
+                </View>
+              )}
+              <Input label="Their name" icon="person-outline" value={rName} onChangeText={setRName} placeholder="e.g. Ama Mensah" maxLength={60} />
+              <Input label="Their phone number" icon="call-outline" value={rPhone} onChangeText={setRPhone} placeholder="e.g. 024 123 4567" keyboardType="phone-pad" maxLength={20}
+                hint="The pharmacy and rider call this number. Let them know you're sharing it." />
+            </View>
+          )}
+
           <Text style={s.h3}>How do you want to get it?</Text>
           <View style={{ flexDirection: 'row', gap: 12 }}>
             <Option active={method === 'pickup'} icon="storefront-outline" title="Pickup" sub="Collect at the pharmacy" onPress={() => setMethod('pickup')} />
@@ -128,11 +172,19 @@ export default function Checkout() {
             <View style={{ gap: 10 }}>
             {saved.length > 0 && (
               <View style={[s.row, { flexWrap: 'wrap', gap: 8 }]}>
-                {saved.map((a) => <Chip key={a.id} label={a.label} icon={a.label.toLowerCase() === 'work' ? 'briefcase-outline' : 'home-outline'} active={picked?.id === a.id && address === a.address} onPress={() => { setPicked(a); setAddress(a.address); }} />)}
-                <Chip label="Manage" icon="create-outline" onPress={() => router.push('/addresses')} />
+                {saved.map((a) => <Chip key={a.id} label={a.label} icon={a.label.toLowerCase() === 'work' ? 'briefcase-outline' : 'home-outline'} active={!!place && place.label === a.label && place.address === a.address} onPress={() => choosePlace(a)} />)}
               </View>
             )}
-            <Input label="Delivery address" icon="home-outline" value={address} onChangeText={setAddress} placeholder="House number, street, landmark" multiline hint={coords.source === 'gps' ? 'Your GPS location is shared with the rider.' : undefined} />
+            <Card onPress={() => choosePlace()} style={[s.row, { alignItems: 'flex-start' }]}>
+              <Ionicons name="location-outline" size={20} color={colors.green3} />
+              <View style={{ flex: 1 }}>
+                {place ? (<><Text style={s.h3} numberOfLines={1}>{place.label}</Text>{!!place.address && place.address !== place.label && <Text style={s.muted} numberOfLines={2}>{place.address}</Text>}</>)
+                  : <Text style={s.h3}>Choose the delivery location</Text>}
+              </View>
+              <Text style={{ color: colors.green3, fontFamily: font.bold }}>{place ? 'Change' : 'Choose'}</Text>
+            </Card>
+            {tooFar && <ErrorBox text={`${p.name} doesn't deliver that far (${Math.round(away!)} km away, it delivers up to ${radius} km). Choose pickup or another pharmacy.`} />}
+            <Input label="House number, landmark or directions for the rider" icon="home-outline" value={directions} onChangeText={setDirections} placeholder="e.g. Blue gate opposite the Total station" multiline maxLength={200} />
             </View>
           )}
 
@@ -154,12 +206,20 @@ export default function Checkout() {
             <Row label="Total" value={money(subtotal + fee)} bold />
           </Card>
           {!!error && <ErrorBox text={error} />}
-          <Button title={payment === 'online' ? `Pay ${money(subtotal + fee)} now` : `Place order · ${money(subtotal + fee)}`} onPress={place} loading={busy} disabled={features.maintenance_mode || noWayToPay || !opts || (method === 'delivery' && address.trim().length < 5)} />
+          <Button title={payment === 'online' ? `Pay ${money(subtotal + fee)} now` : `Place order · ${money(subtotal + fee)}`} onPress={placeOrder} loading={busy} disabled={features.maintenance_mode || noWayToPay || !opts || (method === 'delivery' && (!place || address.trim().length < 5 || tooFar)) || (someoneElse && (rName.trim().length < 2 || rPhone.replace(/\D/g, '').length < 9))} />
           <Text style={[s.muted, { textAlign: 'center', fontSize: 12 }]}>The pharmacy confirms your order and you'll get updates here. The pharmacist checks prescription medicines before preparing your order.</Text>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
+}
+
+const RECIPIENTS_KEY = 'mf_recipients';
+/** Straight-line distance in km (same rule the server checks). */
+function km(lat1: number, lng1: number, lat2: number, lng2: number) {
+  const r = (d: number) => (d * Math.PI) / 180;
+  const a = Math.sin(r(lat2 - lat1) / 2) ** 2 + Math.cos(r(lat1)) * Math.cos(r(lat2)) * Math.sin(r(lng2 - lng1) / 2) ** 2;
+  return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
 const step = () => ({ width: 30, height: 30, borderRadius: 8, borderWidth: 1, borderColor: colors.line, alignItems: 'center' as const, justifyContent: 'center' as const });

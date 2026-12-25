@@ -2,7 +2,7 @@
 import { api } from './api';
 
 /** A confirmed location. current: the patient chose "Use my current location". */
-export type Picked = { lat: number; lng: number; address: string; label: string; current?: boolean };
+export type Picked = { lat: number; lng: number; address: string; label: string; current?: boolean; noPin?: boolean };
 export type Suggestion = { placeId: string; main: string; secondary: string };
 type Unavailable = { unavailable: true };
 

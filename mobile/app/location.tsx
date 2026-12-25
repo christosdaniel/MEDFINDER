@@ -43,7 +43,15 @@ export default function LocationPicker() {
   const done = useRef(false);
 
   useEffect(() => () => { if (!done.current) finishPick(null); }, []);
-  useEffect(() => { if (patient) api.get('/patient/addresses').then((r) => setSaved(r.addresses)).catch(() => {}); }, [patient]);
+  useEffect(() => {
+    if (!patient) return;
+    api.get('/patient/addresses').then((r) => {
+      setSaved(r.addresses);
+      // Opened to pin a saved address: start by searching for its text.
+      const a = params.addressId && r.addresses.find((x: SavedAddress) => x.id === Number(params.addressId));
+      if (a && (a.lat == null || a.lng == null)) setQ(a.address);
+    }).catch(() => {});
+  }, [patient]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Address under the pin, once the map stops moving.
   const lookup = useCallback(async (lat: number, lng: number) => {
@@ -105,7 +113,8 @@ export default function LocationPicker() {
 
   const confirm = async () => {
     let p = chosen;
-    if (down && !mapOn && typed.trim().length >= 5) p = { lat: chosen?.lat ?? coords.lat, lng: chosen?.lng ?? coords.lng, address: typed.trim(), label: typed.trim().split(',')[0] };
+    // Typed because search is down: we can't tell where that is, so it goes without a pin (the rider calls).
+    if (down && !mapOn && typed.trim().length >= 5) p = { lat: coords.lat, lng: coords.lng, address: typed.trim(), label: typed.trim().split(',')[0], noPin: true };
     if (!p) return;
     if (pinFor && patient && !p.current) await api.patch(`/patient/addresses/${pinFor}`, { lat: p.lat, lng: p.lng }).catch(() => {});
     done.current = true;

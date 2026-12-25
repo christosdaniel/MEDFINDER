@@ -7,6 +7,7 @@ import { Button, Chip, Empty, ErrorBox, Header, Input, Loading, s } from '../com
 import { api, type SavedAddress } from '../lib/api';
 import { confirmBox } from '../lib/dialog';
 import { useSession } from '../lib/session';
+import { pickLocation } from '../lib/pick';
 import { colors, font } from '../lib/theme';
 
 const LABELS = ['Home', 'Work', 'Family'];
@@ -16,7 +17,6 @@ export default function Addresses() {
   const { setPatient, coords } = useSession();
   const [list, setList] = useState<SavedAddress[] | null>(null);
   const [editing, setEditing] = useState<Partial<SavedAddress> | null>(null);
-  const [useGps, setUseGps] = useState(true);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -26,8 +26,8 @@ export default function Addresses() {
   const save = async () => {
     if (!editing) return;
     setBusy(true); setError('');
-    const pin = useGps && coords.source === 'gps' ? { lat: coords.lat, lng: coords.lng } : {};
-    const body = { label: editing.label?.trim(), address: editing.address?.trim(), ...(editing.id ? {} : pin) };
+    const pin = editing.lat != null && editing.lng != null ? { lat: editing.lat, lng: editing.lng } : {};
+    const body = { label: editing.label?.trim(), address: editing.address?.trim(), ...pin };
     try { done(editing.id ? await api.patch(`/patient/addresses/${editing.id}`, body) : await api.post('/patient/addresses', body)); }
     catch (e: any) { setError(e.message); } finally { setBusy(false); }
   };
@@ -74,12 +74,13 @@ export default function Addresses() {
             </View>
             <Input label="Name" value={editing.label || ''} onChangeText={(label) => setEditing({ ...editing, label })} placeholder="e.g. Home, Mum's house" maxLength={40} />
             <Input label="Address" icon="home-outline" value={editing.address || ''} onChangeText={(address) => setEditing({ ...editing, address })} placeholder="House number, street, landmark" multiline />
-            {!editing.id && coords.source === 'gps' && (
-              <Pressable onPress={() => setUseGps(!useGps)} style={[s.row, { gap: 10 }]} accessibilityRole="checkbox" accessibilityState={{ checked: useGps }}>
-                <Ionicons name={useGps ? 'checkbox' : 'square-outline'} size={22} color={colors.accent} />
-                <Text style={[s.body, { flex: 1, fontSize: 14 }]}>I'm at this address now: save my location so riders can find it</Text>
-              </Pressable>
-            )}
+            <Pressable onPress={async () => {
+                const p = await pickLocation({ purpose: 'address', start: editing.lat != null && editing.lng != null ? { lat: editing.lat, lng: editing.lng } : coords.source !== 'default' ? coords : null });
+                if (p && !p.noPin) setEditing((e) => e && ({ ...e, lat: p.lat, lng: p.lng, address: e.address?.trim() ? e.address : p.address }));
+              }} style={[s.row, { gap: 10, padding: 12, borderRadius: 14, backgroundColor: colors.tint2 }]} accessibilityRole="button">
+              <Ionicons name={editing.lat != null ? 'checkmark-circle' : 'map-outline'} size={22} color={colors.accent} />
+              <Text style={[s.body, { flex: 1, fontSize: 14 }]}>{editing.lat != null ? 'Pinned on the map. Tap to move the pin.' : 'Set the pin on the map so riders can find it'}</Text>
+            </Pressable>
             <View style={[s.row, { gap: 10 }]}>
               <Button title="Cancel" variant="ghost" onPress={() => setEditing(null)} style={{ flex: 1 }} />
               <Button title="Save address" onPress={save} loading={busy} disabled={!editing.label?.trim() || (editing.address?.trim().length ?? 0) < 5} style={{ flex: 1 }} />

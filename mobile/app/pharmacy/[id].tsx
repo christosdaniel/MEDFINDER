@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Image, Linking, Platform, Pressable, ScrollView, View } from 'react-native';
+import { Image, Linking, Pressable, ScrollView, View } from 'react-native';
 import { Text, TextInput } from '../../components/Text';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
@@ -10,6 +10,7 @@ import MedicineIcon from '../../components/MedicineIcon';
 import { PhotoViewer, ProfilePic } from '../../components/Photo';
 import PharmacyMap from '../../components/PharmacyMap';
 import { api, imageUrl, type PharmacySummary, type StockLine } from '../../lib/api';
+import { openDirections } from '../../lib/directions';
 import { useApi, useSession } from '../../lib/session';
 import { colors, coverColor, eta, km, money, timeAgo, font } from '../../lib/theme';
 import { confirmBox } from '../../lib/dialog';
@@ -41,15 +42,7 @@ export default function PharmacyScreen() {
   const inCart = (mid: number) => (cart?.pharmacy.id === p.id ? cart.items.find((i) => i.medicineId === mid)?.quantity ?? 0 : 0);
   const cartCount = cart?.pharmacy.id === p.id ? cart.items.reduce((n, i) => n + i.quantity, 0) : 0;
 
-  const directions = () => {
-    const dest = `${p.lat},${p.lng}`;
-    const url = Platform.select({
-      ios: `http://maps.apple.com/?daddr=${dest}`,
-      android: `google.navigation:q=${dest}`,
-      default: `https://www.google.com/maps/dir/?api=1&destination=${dest}`,
-    })!;
-    Linking.openURL(url).catch(() => Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${dest}`));
-  };
+  const directions = () => { if (p.lat != null && p.lng != null) openDirections(p.lat, p.lng, p.name); };
   const add = (line: StockLine) => {
     const go = () => addToCart(p, { medicineId: line.medicine.id, name: line.medicine.name, strength: line.medicine.strength, price: line.price, imageId: line.imageId, requiresPrescription: !!line.medicine.requiresPrescription });
     if (cart && cart.pharmacy.id !== p.id) confirmBox('Start a new cart?', `Your cart has items from ${cart.pharmacy.name}. Orders are placed with one pharmacy at a time.`, go);
