@@ -19,7 +19,7 @@ export default function Orders() {
             <tbody>{data.orders.map((o: any) => (
               <tr key={o.id}>
                 <td><strong>{o.code}</strong><div className="muted small">{timeAgo(o.createdAt)}</div></td>
-                <td>{o.patient.name}<div className="muted small">{o.patient.phone}</div></td>
+                <td>{o.patient.name}<div className="muted small">{o.patient.phone}</div>{o.recipient && <div className="small">For: {o.recipient.name} · {o.recipient.phone}</div>}</td>
                 <td>{o.pharmacy.name}</td>
                 <td className="small">{o.items.map((i: any) => `${i.name} ×${i.quantity}`).join(', ')}</td>
                 <td style={{ textTransform: 'capitalize' }}>{o.method}</td>
