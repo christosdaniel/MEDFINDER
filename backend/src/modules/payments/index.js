@@ -14,3 +14,8 @@ export function setGateway(g) { gateway = g; }
 
 export const paymentsRepo = createPaymentsRepo(db);
 export const payouts = createPayoutService({ repo: paymentsRepo, db, getGateway, identity, bus, getSetting });
+
+import { tx } from '../../db.js';
+import { announceOrder } from '../../routes/orders-common.js';
+import { createPaymentService } from './payments.service.js';
+export const payments = createPaymentService({ repo: paymentsRepo, db, tx, getGateway, bus, identity, getSetting, config, payouts, announceOrder });

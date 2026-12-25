@@ -4,6 +4,7 @@ import { ensureAdmin, seedDemo } from './seed.js';
 import { closeDb, db, dbReady } from './db.js';
 import { enqueuePhotoLookup } from './lib/photoLookup.js';
 import { startRetention } from './modules/privacy/retention.js';
+import { startPaymentJobs } from './modules/payments/jobs.js';
 
 await dbReady;
 console.log(`Database: ${db.kind === 'postgres' ? 'PostgreSQL (DATABASE_URL)' : 'embedded PGlite (local)'}`);
@@ -14,6 +15,7 @@ if (db.kind !== 'postgres' && process.env.NODE_ENV === 'production') {
 await ensureAdmin();
 if (process.env.SEED_DEMO === 'true') await seedDemo();
 startRetention(db);
+startPaymentJobs(db);
 const server = createApp().listen(config.port, async () => {
   console.log(`MedFinder API running on http://localhost:${config.port}/api`);
   // Fill in missing medicine photos in the background (slowly, to respect Wikimedia's limits).
