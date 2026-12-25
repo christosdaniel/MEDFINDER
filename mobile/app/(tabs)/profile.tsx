@@ -51,6 +51,7 @@ export default function Profile() {
     ['shield-checkmark-outline', 'Security & two-step login', () => router.push('/security')],
     ['lock-closed-outline', 'Privacy & my data', () => router.push('/privacy')],
     ['bag-handle-outline', 'My orders', () => router.push('/(tabs)/orders')],
+    ['document-text-outline', 'My prescriptions', () => router.push('/prescriptions')],
     ['notifications-outline', 'Notifications & restock alerts', () => router.push('/notifications')],
     ['flag-outline', 'Report a problem with a pharmacy', () => router.push('/report')],
     ['call-outline', 'Contact MedFinder support', () => supportPhone && Linking.openURL(`tel:${supportPhone.replace(/\s/g, '')}`)],

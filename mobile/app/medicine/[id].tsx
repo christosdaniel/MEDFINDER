@@ -41,7 +41,7 @@ export default function MedicineScreen() {
   const add = (row: Resp['pharmacies'][number]) => {
     const m = data!.medicine;
     const doAdd = () => {
-      addToCart(row.pharmacy, { medicineId: m.id, name: m.name, strength: m.strength, price: row.price, imageId: row.imageId ?? m.imageId });
+      addToCart(row.pharmacy, { medicineId: m.id, name: m.name, strength: m.strength, price: row.price, imageId: row.imageId ?? m.imageId, requiresPrescription: !!m.requiresPrescription });
     };
     if (cart && cart.pharmacy.id !== row.pharmacy.id) {
       confirmBox('Start a new cart?', `Your cart has items from ${cart.pharmacy.name}. Orders are placed with one pharmacy at a time.`, doAdd);

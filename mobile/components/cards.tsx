@@ -44,7 +44,7 @@ export function MedicineTile({ line, pharmacy, width }: { line: StockLine; pharm
   const inCart = cart?.pharmacy.id === pharmacy.id ? cart.items.find((i) => i.medicineId === line.medicine.id)?.quantity ?? 0 : 0;
   const add = () => {
     if (cart && cart.pharmacy.id !== pharmacy.id) { router.push(`/pharmacy/${pharmacy.id}`); return; }
-    addToCart(pharmacy, { medicineId: line.medicine.id, name: line.medicine.name, strength: line.medicine.strength, price: line.price, imageId: line.imageId });
+    addToCart(pharmacy, { medicineId: line.medicine.id, name: line.medicine.name, strength: line.medicine.strength, price: line.price, imageId: line.imageId, requiresPrescription: !!line.medicine.requiresPrescription });
   };
   return (
     <Pressable onPress={() => router.push(`/medicine/${line.medicine.id}`)} style={{ width, gap: 8 }} accessibilityRole="button">

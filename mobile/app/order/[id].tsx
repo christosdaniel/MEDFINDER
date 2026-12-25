@@ -11,6 +11,7 @@ import { ProfilePic } from '../../components/Photo';
 import { useApi } from '../../lib/session';
 import { colors, fmtDateTime, money, font } from '../../lib/theme';
 import { confirmBox, show } from '../../lib/dialog';
+import { RX_STATUS_TEXT } from '../../lib/prescriptions';
 
 const PICKUP = ['pending', 'accepted', 'preparing', 'ready', 'completed'];
 const DELIVERY = ['pending', 'accepted', 'preparing', 'out_for_delivery', 'completed'];
@@ -55,6 +56,12 @@ export default function OrderScreen() {
 
         <Card style={{ gap: 14 }}>
           <View style={s.rowBetween}><Text style={s.h3}>Status</Text><Badge label={o.statusText} tone={failed ? 'red' : o.status === 'completed' ? 'green' : 'blue'} /></View>
+          {!!o.rx && RX_STATUS_TEXT[o.rx.status] && (
+            <View style={[s.row, { gap: 8 }]}>
+              <Ionicons name={o.rx.status === 'pending' ? 'time-outline' : 'shield-checkmark-outline'} size={18} color={o.rx.status === 'pending' ? colors.amberText : colors.green3} />
+              <Text style={{ flex: 1, fontFamily: font.semibold, color: o.rx.status === 'pending' ? colors.amberText : colors.green3 }}>{RX_STATUS_TEXT[o.rx.status]}{o.rx.status === 'pending' && !o.rx.fileId ? ' (no prescription attached)' : ''}</Text>
+            </View>
+          )}
           {failed ? (
             <View style={{ gap: 6 }}>
               <Text style={s.body}>{o.status === 'rejected' ? 'The pharmacy could not fill this order.' : 'This order was cancelled.'}</Text>

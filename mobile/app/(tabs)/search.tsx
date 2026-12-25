@@ -8,6 +8,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { CATEGORIES, CartBar, PharmacyCard } from '../../components/cards';
 import { Badge, Chip, Empty, Loading, s } from '../../components/ui';
 import MedicineIcon from '../../components/MedicineIcon';
+import PrescriptionEntry from '../../components/PrescriptionEntry';
 import { api, type MedicineSummary, type PharmacySummary } from '../../lib/api';
 import { useSession } from '../../lib/session';
 import { colors, isDark, money, font } from '../../lib/theme';
@@ -61,6 +62,7 @@ export default function Search() {
 
       {showSuggestions ? (
         <ScrollView contentContainerStyle={[s.pad, { paddingTop: 6 }]}>
+          <PrescriptionEntry compact />
           {recent.length > 0 && (
             <View style={{ gap: 10 }}>
               <Text style={s.h3}>Recent searches</Text>

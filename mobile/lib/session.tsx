@@ -8,8 +8,9 @@ import { usePrefs } from './prefs';
 
 const CART_KEY = 'mf_cart';
 
-export type CartItem = { medicineId: number; name: string; strength: string; price: number; quantity: number; imageId?: number | null };
-export type Cart = { pharmacy: PharmacySummary; items: CartItem[] } | null;
+export type CartItem = { medicineId: number; name: string; strength: string; price: number; quantity: number; imageId?: number | null; requiresPrescription?: boolean };
+/** prescriptionId: a saved prescription attached to this order (optional). */
+export type Cart = { pharmacy: PharmacySummary; items: CartItem[]; prescriptionId?: number | null } | null;
 type Coords = { lat: number; lng: number; source: 'gps' | 'profile' | 'default' };
 
 // Fallback when location is unavailable: central Accra.
@@ -36,6 +37,9 @@ type Ctx = {
   addToCart: (pharmacy: PharmacySummary, item: Omit<CartItem, 'quantity'>, qty?: number) => 'added' | 'replaced';
   setQty: (medicineId: number, qty: number) => void;
   clearCart: () => void;
+  /** Replace the cart with these lines from one pharmacy, e.g. from prescription results. */
+  startCart: (pharmacy: PharmacySummary, items: CartItem[], prescriptionId?: number | null) => void;
+  setPrescription: (id: number | null) => void;
 };
 
 const SessionCtx = createContext<Ctx>(null as unknown as Ctx);
@@ -126,6 +130,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     });
     return result;
   };
+  const startCart: Ctx['startCart'] = (pharmacy, items, prescriptionId = null) => setCart(items.length ? { pharmacy, items, prescriptionId } : null);
+  const setPrescription: Ctx['setPrescription'] = (id) => setCart((c) => (c ? { ...c, prescriptionId: id } : c));
   const setQty = (medicineId: number, qty: number) => setCart((c) => {
     if (!c) return c;
     const items = qty <= 0 ? c.items.filter((i) => i.medicineId !== medicineId) : c.items.map((i) => (i.medicineId === medicineId ? { ...i, quantity: Math.min(100, qty) } : i));
@@ -137,7 +143,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const q = `lat=${coords.lat}&lng=${coords.lng}`;
   const value = useMemo<Ctx>(() => ({
     ready, patient, signIn, signOut, setPatient, lastPhone, coords, refreshLocation, q, features, announcements, supportPhone, config,
-    cart, addToCart, setQty, clearCart: () => setCart(null),
+    cart, addToCart, setQty, clearCart: () => setCart(null), startCart, setPrescription,
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [ready, patient, signIn, signOut, lastPhone, coords, refreshLocation, q, features, announcements, supportPhone, config, cart]);
 
