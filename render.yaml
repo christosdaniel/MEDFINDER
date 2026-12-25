@@ -53,6 +53,11 @@ services:
       # Paystack secret key (sk_test_… first, then sk_live_…). Paying in the app stays off without it.
       - key: PAYSTACK_SECRET_KEY
         sync: false
+      # Google Maps: server key (Places API (New) + Geocoding) and the web map key (limited to the website).
+      - key: GOOGLE_MAPS_SERVER_KEY
+        sync: false
+      - key: GOOGLE_MAPS_WEB_KEY
+        sync: false
       # Set to "true" only on a paid AI plan that doesn't train on prompts.
       - key: AI_NO_TRAINING
         value: "false"

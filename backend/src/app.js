@@ -17,6 +17,8 @@ import { filesRoutes } from './modules/files/files.routes.js';
 import { payments, paymentsRepo, getGateway } from './modules/payments/index.js';
 import { paymentRoutes } from './modules/payments/payments.routes.js';
 import { refunds } from './modules/payments/index.js';
+import { places } from './modules/places/index.js';
+import { placesRoutes } from './modules/places/places.routes.js';
 
 export function createApp() {
   registerAuditSubscribers(bus, createAuditRepo(db));
@@ -50,6 +52,7 @@ export function createApp() {
   app.use('/api/sync', syncRoutes);
   app.use('/api/files', filesRoutes());
   app.use('/api/payments', paymentRoutes({ payments, repo: paymentsRepo, getGateway }));
+  app.use('/api/places', placesRoutes({ places }));
 
   app.use('/api', (_req, _res, next) => next(new HttpError(404, 'Endpoint not found')));
 

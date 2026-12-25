@@ -51,6 +51,8 @@ export const config = {
   aiNoTraining: process.env.AI_NO_TRAINING === 'true',
   // Paying in the app. Without a key: a local stand-in outside production, nothing in production.
   paystack: { secretKey: process.env.PAYSTACK_SECRET_KEY || '' },
+  // Google Maps: server key for place search; web key is public (limited to our website) and sent to browsers.
+  googleMaps: { serverKey: process.env.GOOGLE_MAPS_SERVER_KEY || '', webKey: process.env.GOOGLE_MAPS_WEB_KEY || '' },
   email: {
     provider: process.env.EMAIL_PROVIDER || (process.env.BREVO_API_KEY ? 'brevo' : process.env.SMTP_HOST ? 'smtp' : 'console'),
     brevoKey: process.env.BREVO_API_KEY || '',
