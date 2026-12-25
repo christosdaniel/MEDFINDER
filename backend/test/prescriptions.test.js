@@ -113,3 +113,28 @@ test('account deletion removes prescriptions; export lists them without file byt
   assert.equal(Number((await db.get('SELECT COUNT(*) AS n FROM prescriptions WHERE patient_id = ? AND deleted_at IS NULL', p)).n), 0);
   assert.ok((await db.get('SELECT deleted_at FROM private_files WHERE id = ?', r.body.prescription.fileId)).deleted_at);
 });
+
+test('match ranks pharmacies with everything first, then distance', async () => {
+  const r = await call('POST', '/patient/prescriptions/match', { token: S.t1, body: { items: [{ medicineId: S.amox, quantity: 2 }, { medicineId: S.para, quantity: 3 }], lat: 5.60, lng: -0.18 } });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.deepEqual(r.body.results.map((x) => x.pharmacy.id), [S.phA, S.phC, S.phB]);
+  const [a, , b] = r.body.results;
+  assert.equal(a.hasAll, true); assert.equal(a.missing, 0); assert.equal(a.total, 2 * 10 + 3 * 2);
+  assert.equal(b.hasAll, false); assert.equal(b.missing, 1);
+  const bAmox = b.lines.find((l) => l.medicineId === S.amox);
+  assert.equal(bAmox.available, false); assert.equal(bAmox.price, null);
+  assert.equal(bAmox.requiresPrescription, true);
+  assert.equal(b.total, 3 * 1.5);
+  assert.ok(a.distanceKm < r.body.results[1].distanceKm);
+});
+
+test('match: more than in stock counts as short; unknown medicine gives no results', async () => {
+  const r = await call('POST', '/patient/prescriptions/match', { token: S.t1, body: { items: [{ medicineId: S.para, quantity: 10 }] } });
+  const c = r.body.results.find((x) => x.pharmacy.id === S.phC);
+  assert.equal(c.lines[0].short, true); assert.equal(c.lines[0].available, false); assert.equal(c.hasAll, false);
+  assert.equal(r.body.results.at(-1).pharmacy.id, S.phC, 'short pharmacy ranks after full ones');
+  const none = await call('POST', '/patient/prescriptions/match', { token: S.t1, body: { items: [{ medicineId: 999999, quantity: 1 }] } });
+  assert.deepEqual(none.body.results, []);
+  assert.equal((await call('POST', '/patient/prescriptions/match', { token: S.t1, body: { items: [] } })).status, 400);
+  assert.equal((await call('POST', '/patient/prescriptions/match', { token: S.t1, body: { items: [{ medicineId: S.para, quantity: 0 }] } })).status, 400);
+});
