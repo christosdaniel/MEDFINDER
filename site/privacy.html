@@ -14,7 +14,7 @@
   </div></header>
   <main>
     <h1>Privacy Policy</h1>
-    <p class="meta">Version 2026-12-25 · Applies to the MedFinder patient app, pharmacy portal and admin system.</p>
+    <p class="meta">Version 2026-12-25.2 · Applies to the MedFinder patient app, pharmacy portal and admin system.</p>
 
     <div class="summary">
       <strong>The short version</strong>
@@ -47,6 +47,10 @@
     <h3>Payments in the app</h3>
     <p>When you pay for an order in the app, you pay on Paystack's own secure page. Paystack is the payment company that handles the money; MedFinder never sees or stores your card number or your Mobile Money PIN. We send Paystack only the amount, a payment reference, your email address (Paystack needs it for the receipt) and our order number. We never send Paystack the names of your medicines, your prescriptions or your address. We keep a record of each payment (amount, Mobile Money or card, date and reference) with your order, and you can see it in your data download.</p>
     <p>The money goes straight to the pharmacy you ordered from, through Paystack. If an order you paid for doesn't go ahead (the pharmacy declines it, the prescription is declined, or the order is cancelled), you are refunded automatically to the same wallet or card.</p>
+    <h3>Ordering for someone else</h3>
+    <p>If you order for another person, we ask for their name and phone number. They go only to the pharmacy you order from, for that order, so the pharmacy and its rider can reach them. Please tell the person that you're sharing their number. Their details are in your data download, and they are removed if you delete your account.</p>
+    <h3>Choosing a location</h3>
+    <p>When you search for a place or move the map, the app asks our server, and our server asks Google Maps for matching places and the address under the pin. Google receives the text you typed or the map position, never your name, phone, email or account. We don't keep what you search for. The place you choose and your recent places are stored only on your phone. The map itself is loaded from Google on your device, like any Google map.</p>
     <h3>Pharmacies</h3>
     <p>For pharmacy accounts we collect the pharmacy's name, owner or superintendent pharmacist, licence number, contact details, address and location, opening hours, stock and prices. Pharmacy names, addresses, contact details, stock and prices are shown publicly to patients.</p>
 
@@ -66,6 +70,7 @@
       <tr><th>Service</th><th>What it does</th><th>Data involved</th></tr>
       <tr><td>Render</td><td>Runs our servers</td><td>All app data passes through it</td></tr>
       <tr><td>Supabase</td><td>Stores our database</td><td>Account, order and pharmacy data; prescriptions and insurance cards are encrypted before storage</td></tr>
+      <tr><td>Google Maps</td><td>Maps, place search and addresses</td><td>The text you search for and map positions, sent by our server without your name or account. The map itself loads from Google on your device.</td></tr>
       <tr><td>Paystack</td><td>Takes payments in the app and pays pharmacies</td><td>The amount, a payment reference, your email and the order number. Your card or MoMo details go to Paystack directly, never to MedFinder. For pharmacies: the payout MoMo or bank account.</td></tr>
       <tr><td>Brevo</td><td>Sends emails</td><td>Your email address and the code or message we send</td></tr>
       <tr><td>Google (Gemini) or Anthropic (Claude)</td><td>Powers the Health Assistant</td><td>The messages you type to the assistant, and the medicines and nearby pharmacies (with distances) it looks up for you. Not your name, phone, email or exact location.</td></tr>
