@@ -106,7 +106,7 @@ export type Patient = {
 export type SavedAddress = { id: number; label: string; address: string; lat: number | null; lng: number | null; isDefault: boolean };
 export type PharmacySummary = {
   id: number; name: string; address: string; area: string | null; city: string; region: string; phone: string; whatsapp: string | null;
-  lat: number | null; lng: number | null; bio: string | null; openingHours: string | null; offersDelivery: boolean; deliveryFee: number;
+  lat: number | null; lng: number | null; bio: string | null; openingHours: string | null; offersDelivery: boolean; deliveryFee: number; deliveryRadiusKm?: number | null;
   distanceKm: number | null; logoImageId: number | null; coverImageId?: number | null; brandColor?: string | null;
 };
 export type MedicineSummary = {
@@ -126,7 +126,7 @@ export type Match = {
 };
 
 export type Order = {
-  id: number; code: string; status: string; statusText: string; method: 'pickup' | 'delivery'; deliveryAddress: string | null;
+  id: number; code: string; status: string; statusText: string; method: 'pickup' | 'delivery'; deliveryAddress: string | null; recipient?: { name: string; phone: string } | null;
   paymentMethod: 'cash' | 'momo' | 'online' | string; paymentStatus: string; paidAt?: string | null; paymentChannel?: string | null; paymentReference?: string | null; refundStatus?: 'pending' | 'refunded' | 'failed' | null;
   subtotal: number; deliveryFee: number; total: number; note: string | null; pharmacyNote: string | null;
   createdAt: string; updatedAt: string; canCancel: boolean;

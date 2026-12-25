@@ -51,6 +51,7 @@ export function publicPharmacy(p, here) {
     openingHours: p.opening_hours,
     offersDelivery: !!p.offers_delivery,
     deliveryFee: p.delivery_fee,
+    deliveryRadiusKm: p.delivery_radius_km ?? null,
     logoImageId: p.logo_image_id ?? null,
     coverImageId: p.cover_image_id ?? null,
     brandColor: p.brand_color ?? null,
@@ -86,6 +87,7 @@ r.get('/config', async (req, res) => {
     // Shown in the app: while the free AI tier is used, prompts may be used by the provider to improve its models.
     aiTestMode: !config.aiNoTraining && !!(process.env.ANTHROPIC_API_KEY || process.env.GEMINI_API_KEY),
     policyVersion: POLICY_VERSION,
+    mapsWebKey: config.googleMaps.webKey || null,
     privacyUrl: `${config.siteUrl}/privacy.html`,
     termsUrl: `${config.siteUrl}/terms.html`,
     settings: {

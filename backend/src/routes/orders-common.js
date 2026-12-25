@@ -100,6 +100,7 @@ export function serializeOrder(o, { forPatient = false, forPharmacy = false } = 
     deliveryAddress: o.delivery_address,
     deliveryLat: o.delivery_lat,
     deliveryLng: o.delivery_lng,
+    recipient: o.recipient_name ? { name: o.recipient_name, phone: o.recipient_phone } : null,
     paymentMethod: o.payment_method,
     paymentStatus: o.payment_status,
     paidAt: o.paid_at ?? null,

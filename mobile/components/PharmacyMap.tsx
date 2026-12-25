@@ -4,6 +4,7 @@ import Constants from 'expo-constants';
 import { Ionicons } from '@expo/vector-icons';
 import MapView, { Marker } from 'react-native-maps';
 import { Text } from './Text';
+import { openDirections } from '../lib/directions';
 import { colors, font } from '../lib/theme';
 
 // Google's map on Android needs an API key in the build; without one, opening the map crashes.
@@ -41,9 +42,7 @@ export default function PharmacyMap({ pins, me, height = 220, onPressPin }: {
 /** Stand-in for the map on Android builds without a Maps key: opens the Google Maps app. */
 function OpenInMaps({ pins, height }: { pins: Pin[]; height: number }) {
   const one = pins.length === 1 ? pins[0] : null;
-  const open = () => Linking.openURL(one
-    ? `https://www.google.com/maps/search/?api=1&query=${one.lat},${one.lng}`
-    : 'https://www.google.com/maps/search/?api=1&query=pharmacy');
+  const open = () => (one ? openDirections(one.lat, one.lng, one.title) : Linking.openURL('https://www.google.com/maps/search/?api=1&query=pharmacy'));
   return (
     <Pressable onPress={open} accessibilityRole="button" style={{ height: Math.min(height, 160), borderRadius: 20, backgroundColor: colors.tint, alignItems: 'center', justifyContent: 'center', gap: 8 }}>
       <View style={{ width: 52, height: 52, borderRadius: 26, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' }}>

@@ -8,6 +8,7 @@ import { Badge, Button, Card, ErrorBox, Header, Loading, s } from '../../compone
 import { api, type Order } from '../../lib/api';
 import MedicineIcon from '../../components/MedicineIcon';
 import { ProfilePic } from '../../components/Photo';
+import { openDirections } from '../../lib/directions';
 import { useApi } from '../../lib/session';
 import { colors, fmtDateTime, money, font } from '../../lib/theme';
 import { confirmBox, show } from '../../lib/dialog';
@@ -129,12 +130,13 @@ export default function OrderScreen() {
           <Text style={s.muted}>{o.pharmacy.address}{o.pharmacy.area ? `, ${o.pharmacy.area}` : ''}</Text>
           <View style={s.row}>
             <Button title="Call pharmacy" icon="call" small variant="secondary" style={{ flex: 1 }} onPress={() => Linking.openURL(`tel:${o.pharmacy.phone}`)} />
-            {o.pharmacy.lat && <Button title="Directions" icon="navigate" small style={{ flex: 1 }} onPress={() => Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${o.pharmacy.lat},${o.pharmacy.lng}`)} />}
+            {o.pharmacy.lat && <Button title="Directions" icon="navigate" small style={{ flex: 1 }} onPress={() => openDirections(o.pharmacy.lat!, o.pharmacy.lng!, o.pharmacy.name)} />}
           </View>
         </Card>
 
         <Card style={{ gap: 8 }}>
           <Text style={s.h3}>{o.method === 'delivery' ? 'Delivery to' : 'Pickup'}</Text>
+          {o.recipient && <Text style={[s.body, { fontFamily: font.semibold }]}>For {o.recipient.name} · {o.recipient.phone}</Text>}
           <Text style={s.muted}>{o.method === 'delivery' ? o.deliveryAddress : 'Collect at the pharmacy'} · {o.paymentMethod === 'online' ? (o.paidAt ? 'Paid in the app' : 'Pay in the app') : o.paymentMethod === 'momo' ? 'Mobile Money' : 'Cash'}</Text>
           <View style={s.divider} />
           {o.items.map((i) => (

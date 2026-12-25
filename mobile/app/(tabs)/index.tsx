@@ -11,6 +11,7 @@ import { ProfilePic } from '../../components/Photo';
 import PrescriptionEntry from '../../components/PrescriptionEntry';
 import { api, type MedicineSummary, type PharmacySummary, type StockLine } from '../../lib/api';
 import { useApi, useSession } from '../../lib/session';
+import { pickLocation } from '../../lib/pick';
 import { colors, font, money } from '../../lib/theme';
 
 type Home = {
@@ -25,7 +26,7 @@ export default function HomeScreen() {
   const insets = useSafeAreaInsets();
   const { width: winW } = useWindowDimensions();
   const width = Math.min(winW, 760);
-  const { patient, q, coords, announcements, features } = useSession();
+  const { patient, q, coords, announcements, features, setPlace } = useSession();
   const { data, loading, error, reload } = useApi<Home>(`/home?${q}`, [q]);
   const [unread, setUnread] = useState(0);
 
@@ -33,7 +34,8 @@ export default function HomeScreen() {
   useFocusEffect(loadUnread);
   useEffect(() => { const t = setInterval(loadUnread, 30000); return () => clearInterval(t); }, [loadUnread]);
 
-  const where = coords.source === 'gps' ? 'Current location' : coords.source === 'profile' ? 'Saved address' : 'Accra';
+  const where = coords.source === 'picked' ? coords.label || 'Chosen place' : coords.source === 'gps' ? 'Current location' : coords.source === 'profile' ? 'Saved address' : 'Accra';
+  const changePlace = async () => { const p = await pickLocation({ purpose: 'home', start: coords }); if (p) setPlace(p); };
   const tileW = Math.round((width - 18 * 2 - 12 * 1.5) / 2.5); // two and a half tiles show, hinting at the scroll
   const pharmW = Math.round(width * 0.78);
 
@@ -43,11 +45,11 @@ export default function HomeScreen() {
         {/* Forest header: where we're looking, then the search bar */}
         <View style={{ backgroundColor: colors.green, paddingTop: insets.top + 10, paddingHorizontal: 18, paddingBottom: 22, borderBottomLeftRadius: 28, borderBottomRightRadius: 28, gap: 18 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-            <Pressable onPress={() => router.push('/edit-profile')} style={{ flex: 1 }} accessibilityRole="button" accessibilityLabel="Change location">
+            <Pressable onPress={changePlace} style={{ flex: 1 }} accessibilityRole="button" accessibilityLabel="Change location">
               <Text style={{ color: '#9fd0b2', fontFamily: font.semibold, fontSize: 12 }}>Showing pharmacies near</Text>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
                 <Ionicons name="location-sharp" size={16} color={colors.sun} />
-                <Text style={{ color: '#fff', fontFamily: font.bold, fontSize: 16 }}>{where}</Text>
+                <Text style={{ color: '#fff', fontFamily: font.bold, fontSize: 16, flexShrink: 1 }} numberOfLines={1}>{where}</Text>
                 <Ionicons name="chevron-down" size={16} color="#fff" />
               </View>
             </Pressable>

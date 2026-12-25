@@ -48,7 +48,7 @@ export default function Orders() {
                 {data.orders.map((o) => (
                   <tr key={o.id} className="clickable" onClick={() => nav(`/orders/${o.id}`)}>
                     <td><strong>{o.code}</strong><div className="muted small">{timeAgo(o.createdAt)}</div></td>
-                    <td><span className="row" style={{ gap: 10 }}><Thumb src={imageUrl(o.patient.avatarImageId)} label={o.patient.name} size={32} round /><span>{o.patient.name}<div className="muted small">{o.patient.phone}</div></span></span></td>
+                    <td><span className="row" style={{ gap: 10 }}><Thumb src={imageUrl(o.patient.avatarImageId)} label={o.patient.name} size={32} round /><span>{o.recipient ? o.recipient.name : o.patient.name}{o.recipient && <> <Badge tone="blue">for someone else</Badge></>}<div className="muted small">{o.recipient ? o.recipient.phone : o.patient.phone}</div></span></span></td>
                     <td>{o.items.map((i) => `${i.name} ×${i.quantity}`).join(', ')}</td>
                     <td><span className="row" style={{ gap: 6 }}><Icon name={o.method === 'delivery' ? 'truck' : 'bag'} size={16} /><span style={{ textTransform: 'capitalize' }}>{o.method}</span></span></td>
                     <td className="num">{money(o.total)}</td>
@@ -109,7 +109,20 @@ function OrderDrawer({ id, onClose, onChanged }: { id: number; onClose: () => vo
           <div className="drawer-body">
             <div className="row-between"><Badge>{o.status}</Badge><span className="muted small">{o.statusText}</span></div>
 
+            {o.recipient && (
+              <div className="card" style={{ padding: 16 }}>
+                <h3>For: {o.recipient.name} · {o.recipient.phone}</h3>
+                <p className="muted small">The patient ordered this for someone else. Call this person about the order.</p>
+                <div className="row mt">
+                  <a className="btn btn-primary btn-sm" href={`tel:${o.recipient.phone}`}><Icon name="phone" size={16} /> Call</a>
+                  <a className="btn btn-secondary btn-sm" href={wa(o.recipient.phone)} target="_blank" rel="noreferrer"><Icon name="whatsapp" size={16} /> WhatsApp</a>
+                  <a className="btn btn-secondary btn-sm" href={`sms:${o.recipient.phone}`}>SMS</a>
+                </div>
+              </div>
+            )}
+
             <div className="card" style={{ padding: 16 }}>
+              {o.recipient && <p className="small"><strong>Ordered by {o.patient.name} · {o.patient.phone}</strong></p>}
               <div className="row"><Thumb src={imageUrl(o.patient.avatarImageId)} label={o.patient.name} size={52} round /><div><h3>{o.patient.name}</h3><p className="muted small">Patient</p></div></div>
               <dl className="kv mt">
                 <dt>Name</dt><dd>{o.patient.name}</dd>

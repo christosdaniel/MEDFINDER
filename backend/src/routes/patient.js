@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
 import { db, tx } from '../db.js';
 import { config } from '../config.js';
 import { checkPassword, requireAuth, rateLimit } from '../lib/auth.js';
-import { validate, normalizePhone, PHONE_RE, EMAIL_RE, bad, notFound, HttpError } from '../lib/http.js';
+import { validate, normalizePhone, PHONE_RE, EMAIL_RE, bad, notFound, HttpError, distanceKm } from '../lib/http.js';
 import { notify } from '../lib/notify.js';
 import { VISIBLE } from './public.js';
 import { serializeOrder, loadOrder, loadOrders, announceOrder } from './orders-common.js';
@@ -180,7 +180,14 @@ r.post('/orders', async (req, res) => {
     paymentMethod: { enum: ['cash', 'momo', 'online'], default: 'cash' },
     note: { max: 500 },
     prescriptionId: { type: 'number', int: true },
+    recipientName: { max: 60 }, recipientPhone: { max: 30 },
   });
+  // Ordering for someone else: both their name and a Ghana phone number, or neither.
+  const rName = v.recipientName?.trim() || null;
+  let rPhone = v.recipientPhone?.trim() || null;
+  if (!!rName !== !!rPhone) throw bad('Enter their name and phone number');
+  if (rName && rName.length < 2) throw bad('Enter their name and phone number');
+  if (rPhone) { rPhone = normalizePhone(rPhone); if (!PHONE_RE.test(rPhone)) throw bad('Enter a valid Ghana phone number for them'); }
   const items = Array.isArray(req.body.items) ? req.body.items : [];
   if (!items.length) throw bad('Add at least one medicine to your order');
   if (items.length > 30) throw bad('Too many items in one order');
@@ -191,6 +198,12 @@ r.post('/orders', async (req, res) => {
     if (!await flag('delivery')) throw bad('Delivery is not available at the moment. Choose pickup.');
     if (!pharmacy.offers_delivery) throw bad(`${pharmacy.name} does not offer delivery. Choose pickup.`);
     if (!v.deliveryAddress) throw bad('Enter a delivery address');
+    // Delivery area: straight-line distance from the pharmacy; skipped without a pin, a pharmacy location or a radius.
+    const radius = Number(pharmacy.delivery_radius_km) || 0;
+    if (radius > 0 && v.deliveryLat != null && v.deliveryLng != null && pharmacy.lat != null && pharmacy.lng != null) {
+      const d = distanceKm(pharmacy.lat, pharmacy.lng, v.deliveryLat, v.deliveryLng);
+      if (d > radius) throw bad(`${pharmacy.name} doesn't deliver that far (${Math.round(d)} km away, it delivers up to ${radius} km). Choose pickup or another pharmacy.`);
+    }
   }
   if (v.paymentMethod === 'momo' && !await flag('momo_payments')) throw bad('Mobile Money is not available right now. Choose cash.');
   await payments.checkOrderPayment(pharmacy, v.method, v.paymentMethod);
@@ -212,9 +225,9 @@ r.post('/orders', async (req, res) => {
     const fee = v.method === 'delivery' ? pharmacy.delivery_fee : 0;
     const code = `MF-${Date.now().toString(36).toUpperCase().slice(-5)}${crypto.randomInt(10, 99)}`;
     const rxStatus = lines.some((l) => l.inv.requires_prescription) ? 'pending' : 'none';
-    const id = Number((await db.get(`INSERT INTO orders (status, code, patient_id, pharmacy_id, method, delivery_address, delivery_lat, delivery_lng, payment_method, subtotal, delivery_fee, total, note, prescription_id, rx_status)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, online ? 'awaiting_payment' : 'pending', code, req.user.id, pharmacy.id, v.method, v.deliveryAddress ?? null,
-      v.deliveryLat ?? null, v.deliveryLng ?? null, v.paymentMethod, subtotal, fee, subtotal + fee, v.note ?? null, v.prescriptionId ?? null, rxStatus)).id);
+    const id = Number((await db.get(`INSERT INTO orders (status, code, patient_id, pharmacy_id, method, delivery_address, delivery_lat, delivery_lng, payment_method, subtotal, delivery_fee, total, note, prescription_id, rx_status, recipient_name, recipient_phone)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, online ? 'awaiting_payment' : 'pending', code, req.user.id, pharmacy.id, v.method, v.deliveryAddress ?? null,
+      v.deliveryLat ?? null, v.deliveryLng ?? null, v.paymentMethod, subtotal, fee, subtotal + fee, v.note ?? null, v.prescriptionId ?? null, rxStatus, rName, rPhone)).id);
     for (const l of lines) {
       await db.run('INSERT INTO order_items (order_id, medicine_id, name, strength, unit_price, quantity) VALUES (?, ?, ?, ?, ?, ?)', id, l.inv.medicine_id, l.inv.name, l.inv.strength, l.inv.price, l.qty);
     }

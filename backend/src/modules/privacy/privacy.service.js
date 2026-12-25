@@ -45,6 +45,8 @@ export function createPrivacyService({ db, sessions, files, bus, loadOrders, ser
       for (const t of ['patient_addresses', 'favorites', 'restock_alerts', 'recent_searches']) await db.run(`DELETE FROM ${t} WHERE patient_id = ?`, p.id);
       await db.run(`DELETE FROM verification_codes WHERE account_type = 'patient' AND account_id = ?`, p.id);
       await db.run(`DELETE FROM notifications WHERE recipient_type = 'patient' AND recipient_id = ?`, p.id);
+      // The people they ordered for: their name and phone go with the account.
+      await db.run('UPDATE orders SET recipient_name = NULL, recipient_phone = NULL WHERE patient_id = ?', p.id);
       await db.run(`UPDATE patients SET avatar_image_id = NULL, first_name = 'Deleted', last_name = 'User', phone = ?, email = NULL, age = NULL, address = NULL,
           lat = NULL, lng = NULL, push_token = NULL, status = 'suspended', password_hash = '', totp_secret_enc = NULL, totp_enabled = 0, backup_codes = NULL WHERE id = ?`,
         `deleted-${p.id}-${Date.now()}`, p.id);

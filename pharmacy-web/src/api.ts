@@ -33,6 +33,8 @@ export type Order = {
   rx: OrderRx;
   timeline: { status: string; statusText: string; note: string | null; at: string }[];
   patient: { id: number; name: string; phone: string; email: string | null; address: string | null; avatarImageId: number | null };
+  /** Set when the patient ordered for someone else: call this person. */
+  recipient?: { name: string; phone: string } | null;
   nextStatuses: string[];
   patientCompletedOrders?: number;
 };
