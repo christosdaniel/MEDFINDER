@@ -1,6 +1,6 @@
 # Phase 2: Order with a prescription — design
 
-Date: 2026-12-25 · Status: approved in conversation (owner: "yes block them, sounds right go ahead")
+Date: 2026-12-25 · Status: revised 2026-12-25 — owner chose not to block ordering (patients may lose their note)
 Builds on: `2026-12-24-security-privacy-design.md` (encrypted private files, audit log, retention).
 
 ## Intent
@@ -8,7 +8,8 @@ Builds on: `2026-12-24-security-privacy-design.md` (encrypted private files, aud
 A patient with a doctor's prescription (or a photo of the medicine box) takes a photo or
 uploads a file, lists what's on it, sees which pharmacies have those medicines, and orders
 from one of them — without walking from pharmacy to pharmacy. Pharmacies stay within the
-rules: prescription-only medicines are never sold without a prescription a pharmacist has checked.
+rules: for prescription-only medicines the pharmacist always makes and records the decision,
+with the prescription in front of them when the patient attached one.
 
 ## Goals
 
@@ -22,15 +23,17 @@ rules: prescription-only medicines are never sold without a prescription a pharm
    offer, and which items it's missing (or has too few of).
 4. **Order**: the patient picks one; checkout opens with those items and the prescription
    attached. They may order just what that pharmacy has.
-5. **Blocking rule** (owner decision): an order containing any medicine marked
-   "prescription needed" is refused unless a prescription is attached. Over-the-counter
-   medicines (e.g. Paracetamol) order exactly as today, with no prescription. This applies to
-   every way of ordering — the normal cart too: checkout asks the patient to attach a saved
-   prescription or upload a new one when the cart has a prescription medicine.
-6. **Pharmacist check**: the pharmacy sees the prescription on the order (image inline, PDF
-   opens). It must mark **Prescription checked** before it can accept the order, or
-   **Reject prescription** with a reason (unreadable, expired, doesn't match, other + note),
-   which cancels the order. The patient is notified either way.
+5. **No blocking** (owner decision): patients can order any medicine, with or without a
+   prescription — they may have lost the note. When the cart has a prescription medicine,
+   checkout shows an optional "Attach your prescription" card (pick saved / upload new) that
+   says it helps the pharmacy confirm faster; "Place order" works either way. Over-the-counter
+   orders look exactly as today.
+6. **Pharmacist decision**: on an order with a prescription medicine, the pharmacy sees the
+   prescription (image inline, PDF opens) or a clear "No prescription attached" notice. Before
+   accepting it records one decision: **Prescription checked** (when attached) or **Approved by
+   pharmacist** (no note — e.g. they'll assess the patient at pickup or by phone), or
+   **Decline** with a reason (unreadable, expired, doesn't match, prescription needed, other +
+   note), which cancels the order. The patient is notified either way.
 7. **Reuse**: Profile → "My prescriptions" lists saved prescriptions (date, optional label,
    thumbnail via the private file); open, use again for a new order, or delete.
 
@@ -46,7 +49,8 @@ rules: prescription-only medicines are never sold without a prescription a pharm
 
 - A prescription photo reaching any third party that may train on it, or anyone other than
   the patient, admins, and the pharmacy the order went to.
-- A prescription-only medicine leaving a pharmacy without a recorded pharmacist check.
+- A prescription-only medicine leaving a pharmacy without a recorded pharmacist decision.
+- Stopping a patient from ordering because they don't have the note with them.
 - Ordering over-the-counter medicines getting harder.
 
 ## Constraints
@@ -57,10 +61,12 @@ rules: prescription-only medicines are never sold without a prescription a pharm
 - Medicines already carry `requires_prescription` (admin-editable, stock import maps it).
 - Orders stay single-pharmacy; stock is deducted when the pharmacy accepts (unchanged).
 - Mobile already has `expo-image-picker`; PDF picking needs `expo-document-picker`.
-- Older APKs must keep working for OTC orders; they'll get a clear error for prescription
-  medicines ("Update the app to order prescription medicines").
+- Older APKs keep working unchanged (no prescription is ever required).
 
 ## Approaches considered
+
+(Owner first approved blocking prescription medicines without an upload, then changed it: no
+blocking, pharmacist decides. The approach below is unchanged.)
 
 1. **Patient lists medicines, app compares live stock, pharmacist checks the document**
    (chosen). Works today with no AI; fits the existing one-pharmacy order and stock model;
@@ -76,8 +82,8 @@ rules: prescription-only medicines are never sold without a prescription a pharm
 ### Data
 - `prescriptions`: id, patient_id, file_id → private_files, label (≤ 60), created_at, deleted_at (file removed on delete).
 - `orders` gains: prescription_id (nullable), rx_status (`none` | `pending` | `checked` |
-  `rejected`), rx_reason, rx_checked_at. `rx_status` is `pending` when any line needs a
-  prescription, else `none`.
+  `approved_without` | `rejected`), rx_reason, rx_checked_at. `rx_status` is `pending` when any
+  line needs a prescription (attached or not), else `none`.
 - File policy for kind `prescription`: owner, admins, and a pharmacy that has an order with
   that prescription attached (any status). Every open is audited (phase 1).
 
@@ -90,30 +96,32 @@ rules: prescription-only medicines are never sold without a prescription a pharm
   — only when paid AI is on; otherwise `{ available: false }`. Strategy: `manual` vs `ai` reader.
 - `POST /patient/prescriptions/match` `{ items:[{medicineId, quantity}], lat?, lng? }` → pharmacies
   with `{ pharmacy, distanceKm, hasAll, lines:[{medicineId, price, available, short}], total }`.
-- `POST /patient/orders` accepts `prescriptionId`; refuses rx lines without one (400 with a
-  clear message), and refuses a prescription the patient doesn't own.
+- `POST /patient/orders` accepts an optional `prescriptionId` and refuses a prescription the
+  patient doesn't own. Prescription medicines are never refused for lack of one.
 
 ### API (pharmacy)
 - Order detail includes `rx: { status, reason, fileId, checkedAt }` and per-line `requiresPrescription`.
-- `POST /pharmacy/orders/:id/prescription { decision: 'checked' | 'rejected', reason?, note? }`.
+- `POST /pharmacy/orders/:id/prescription { decision: 'checked' | 'approved_without' | 'rejected', reason?, note? }`
+  (`checked` only when one is attached; `approved_without` only when none is).
   Rejected → order cancelled with the reason, patient notified. Accepting an order whose
-  `rx_status` is `pending` is refused ("Check the prescription first").
-- Audit events: `prescription.uploaded`, `prescription.checked`, `prescription.rejected`.
+  `rx_status` is `pending` is refused ("Record your prescription decision first").
+- Audit events: `prescription.uploaded`, `prescription.checked`, `prescription.approved_without`, `prescription.rejected`.
 
 ### Mobile
 - Entry buttons on Home and Search → `prescription/new` (camera / photo / PDF) →
   `prescription/[id]` list builder (search + quantity; AI suggestions when available) →
   "Find pharmacies" → results list → checkout prefilled with pharmacy, items and prescription.
-- Checkout: when the cart has a prescription medicine, an "Attach prescription" card (pick
-  saved / upload new) is required before "Place order".
+- Checkout: when the cart has a prescription medicine, an optional "Attach your prescription"
+  card (pick saved / upload new); ordering works without it.
 - Order screen shows prescription status (waiting for check / checked / rejected + reason).
 - Profile → "My prescriptions".
 
 ### Pharmacy portal
-- Orders list: a "Prescription" badge on orders that need a check.
+- Orders list: a "Prescription" badge on orders that need a decision ("no note" when none attached).
 - Order page: prescription viewer (image inline; PDF in a new tab) loaded with the signed-in
-  token (blob URL, never a public link), "Prescription checked" and "Reject" buttons; Accept is
-  disabled until checked.
+  token (blob URL, never a public link), or "No prescription attached"; decision buttons
+  ("Prescription checked" / "Approve without prescription", "Decline"); Accept is disabled until
+  a decision is recorded.
 
 ### Privacy and retention
 - Deleting an account deletes its prescriptions and files (extends phase-1 deletion/export:
