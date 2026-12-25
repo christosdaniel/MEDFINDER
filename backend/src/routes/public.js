@@ -51,6 +51,7 @@ export function publicPharmacy(p, here) {
     openingHours: p.opening_hours,
     offersDelivery: !!p.offers_delivery,
     deliveryFee: p.delivery_fee,
+    deliveryRadiusKm: p.delivery_radius_km ?? null,
     logoImageId: p.logo_image_id ?? null,
     coverImageId: p.cover_image_id ?? null,
     brandColor: p.brand_color ?? null,

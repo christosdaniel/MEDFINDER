@@ -434,6 +434,9 @@ CREATE TABLE IF NOT EXISTS pharmacy_payout_accounts (
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS paid_at TIMESTAMPTZ;
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_channel TEXT;
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_reference TEXT;
+-- Orders for someone else: who receives it (empty = the patient).
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS recipient_name TEXT;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS recipient_phone TEXT;
 ALTER TABLE pharmacies ADD COLUMN IF NOT EXISTS rider_collects_cash INTEGER NOT NULL DEFAULT 1;
 
 -- Supabase exposes the public schema through its web API (PostgREST) to anyone
