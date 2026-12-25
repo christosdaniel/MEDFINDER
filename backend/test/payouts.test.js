@@ -118,3 +118,13 @@ test('pharmacy can turn off rider collects cash', async () => {
   assert.equal(r.status, 200);
   assert.equal((await db.get('SELECT rider_collects_cash FROM pharmacies WHERE id = ?', S.phA)).rider_collects_cash, 0);
 });
+
+test('bank list shows each bank once even when Paystack repeats it', async () => {
+  const g = getGateway();
+  const orig = g.listBanks;
+  g.listBanks = async () => [{ code: '030100', name: 'Absa Bank Ghana Limited' }, { code: '030100', name: 'Absa Bank Ghana Ltd' }, { code: '280100', name: 'Access Bank' }];
+  try {
+    const b = await call('GET', '/pharmacy/payouts/banks?type=bank', { token: S.tA });
+    assert.deepEqual(b.body.banks, [{ code: '030100', name: 'Absa Bank Ghana Limited' }, { code: '280100', name: 'Access Bank' }]);
+  } finally { g.listBanks = orig; }
+});
