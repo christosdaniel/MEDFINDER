@@ -19,7 +19,7 @@ admin console      ─┘                │
 |---|---|---|
 | `core/` | Cross-cutting helpers with no business rules: `crypto.js` (AES-256-GCM, hashes, random tokens), `events.js` (in-process event bus) | nothing |
 | `adapters/` | Outside services behind small interfaces: `email/` (Brevo, SMTP, console), `sms/` (console until a provider is chosen) | `core`, config |
-| `modules/<name>/` | One business capability each: `identity`, `audit`, `files`, `privacy` | `core`, `adapters`, other modules' public `index.js` only |
+| `modules/<name>/` | One business capability each: `identity`, `audit`, `files`, `privacy`, `prescriptions` | `core`, `adapters`, other modules' public `index.js` only |
 | `routes/` | Older feature routers (catalogue, orders, stock, admin screens) not yet moved into modules | modules, `lib` |
 | `lib/` | Older shared helpers (images, notifications, stock import, assistant) | `db` |
 | `app.js` | **Composition root**: builds the Express app, mounts routers, wires the audit subscribers | everything |
@@ -92,10 +92,11 @@ New work goes into `modules/`. Older routers move over when they are next change
 |---|---|
 | Sign-up, sign-in, codes, sessions, 2FA | `modules/identity` |
 | Security log | `modules/audit` |
-| Encrypted documents | `modules/files` (used by prescriptions and insurance next) |
+| Encrypted documents | `modules/files` (used by prescriptions; insurance next) |
+| Prescriptions: saved files, pharmacy comparison, AI reading (paid plan only), pharmacist decision | `modules/prescriptions` (`reader.js` is a Strategy: AI or none) |
 | Export, consent, deletion, retention | `modules/privacy` |
 | Catalogue, search, pharmacies | `routes/public.js` (to move) |
-| Orders | `routes/patient.js`, `routes/pharmacy.js`, `routes/orders-common.js` (to move with prescriptions) |
+| Orders | `routes/patient.js`, `routes/pharmacy.js`, `routes/orders-common.js` (order rules stay here; the prescription decision lives in `modules/prescriptions/decision.js`) |
 | Stock import and sync agent | `routes/pharmacy.js`, `routes/sync.js`, `lib/stockImport.js` |
 | Admin screens | `routes/admin.js` |
 | Health assistant | `lib/assistant.js` |
