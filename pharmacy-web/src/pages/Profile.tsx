@@ -16,7 +16,7 @@ export default function Profile() {
 
   const save = async (e: FormEvent) => {
     e.preventDefault(); setBusy(true); setError('');
-    const fields = ['name', 'ownerName', 'phone', 'whatsapp', 'licenseNumber', 'address', 'area', 'city', 'region', 'lat', 'lng', 'bio', 'openingHours', 'offersDelivery', 'deliveryFee', 'deliveryRadiusKm'];
+    const fields = ['name', 'ownerName', 'phone', 'whatsapp', 'licenseNumber', 'address', 'area', 'city', 'region', 'lat', 'lng', 'bio', 'openingHours', 'offersDelivery', 'deliveryFee', 'deliveryRadiusKm', 'riderCollectsCash'];
     const body: any = {};
     for (const k of fields) if (f[k] !== null && f[k] !== undefined && f[k] !== '') body[k] = f[k];
     try {
@@ -75,6 +75,12 @@ export default function Profile() {
             <Field label="Delivery fee (GH₵)"><input type="number" min="0" value={f.deliveryFee} onChange={set('deliveryFee')} /></Field>
             <Field label="Delivery radius (km)"><input type="number" min="0" value={f.deliveryRadiusKm} onChange={set('deliveryRadiusKm')} /></Field>
           </div>
+        )}
+        {f.offersDelivery && (
+          <>
+            <label className="check mt"><input type="checkbox" checked={f.riderCollectsCash !== false} onChange={set('riderCollectsCash')} /> Our rider collects cash on delivery</label>
+            <p className="muted small mt-s">Turn this off if your riders shouldn't handle cash. Patients then pay for deliveries in the app.</p>
+          </>
         )}
       </div>
       <div className="row" style={{ justifyContent: 'flex-end' }}><Button type="submit" loading={busy}>Save profile</Button></div>

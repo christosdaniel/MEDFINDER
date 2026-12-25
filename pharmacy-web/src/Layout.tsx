@@ -6,7 +6,7 @@ import { useAuth } from './auth';
 
 const TITLES: Record<string, string> = {
   '/': 'Dashboard', '/orders': 'Orders', '/stock': 'Stock & prices', '/stock/import': 'Import & link your database',
-  '/subscription': 'Subscription', '/profile': 'Pharmacy profile',
+  '/subscription': 'Subscription', '/payouts': 'Payouts', '/profile': 'Pharmacy profile',
 };
 
 const SITE = 'https://christosdaniel.github.io/MEDFINDER';
@@ -46,6 +46,7 @@ export default function Layout() {
           {link('/orders', 'bag', 'Orders', pending)}
           {link('/stock', 'box', 'Stock & prices')}
           {link('/stock/import', 'upload', 'Import / link database')}
+          {link('/payouts', 'card', 'Payouts')}
           {link('/subscription', 'card', 'Subscription')}
           {link('/profile', 'settings', 'Pharmacy profile')}
         </nav>

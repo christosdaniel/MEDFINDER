@@ -6,7 +6,7 @@ import { useAuth } from './auth';
 
 const TITLES: Record<string, string> = {
   '/': 'Overview', '/pharmacies': 'Pharmacies', '/patients': 'Patients', '/orders': 'Orders', '/complaints': 'Complaints',
-  '/app-control': 'App control: features & announcements', '/medicines': 'Medicine catalogue', '/settings': 'Settings & admins', '/audit': 'Security log',
+  '/app-control': 'App control: features & announcements', '/medicines': 'Medicine catalogue', '/settings': 'Settings & admins', '/audit': 'Security log', '/payments': 'Payments in the app',
 };
 
 export default function Layout() {
@@ -41,6 +41,7 @@ export default function Layout() {
           {link('/pharmacies', 'shield', 'Pharmacies', counts.pending)}
           {link('/patients', 'users', 'Patients')}
           {link('/orders', 'bag', 'Orders')}
+          {link('/payments', 'card', 'Payments')}
           {link('/complaints', 'flag', 'Complaints', counts.complaints)}
           {link('/app-control', 'megaphone', 'App control')}
           {link('/medicines', 'pill', 'Medicines')}

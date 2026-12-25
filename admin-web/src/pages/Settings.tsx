@@ -23,6 +23,7 @@ function SystemSettings() {
         <Field label="Free trial for new pharmacies (days)"><input type="number" value={f.trial_days || ''} onChange={(e) => setF({ ...f, trial_days: e.target.value })} /></Field>
         <Field label="Support phone"><input value={f.support_phone || ''} onChange={(e) => setF({ ...f, support_phone: e.target.value })} /></Field>
         <Field label="Minimum app version" hint="Older patient apps are asked to update"><input value={f.min_app_version || ''} onChange={(e) => setF({ ...f, min_app_version: e.target.value })} /></Field>
+        <Field label="MedFinder commission (%)" hint="Taken from each payment in the app, 0 to 30. Tell pharmacies before you change it."><input type="number" min="0" max="30" step="0.5" value={f.commission_percent ?? '0'} onChange={(e) => setF({ ...f, commission_percent: e.target.value })} /></Field>
       </div>
       <div><Button onClick={save}>Save settings</Button></div>
     </div>
