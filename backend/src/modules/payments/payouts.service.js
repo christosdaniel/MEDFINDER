@@ -18,7 +18,11 @@ export function createPayoutService({ repo, db, getGateway, identity, bus, getSe
   return {
     view,
     account: async (pharmacyId) => view(await repo.getPayout(pharmacyId)),
-    banks: (type) => gateway().listBanks(type === 'bank' ? 'bank' : 'mobile_money'),
+    /** Paystack lists some banks several times under one code; show each once. */
+    banks: async (type) => {
+      const seen = new Set();
+      return (await gateway().listBanks(type === 'bank' ? 'bank' : 'mobile_money')).filter((b) => !seen.has(b.code) && seen.add(b.code));
+    },
     resolve: ({ bankCode, accountNumber }) => gateway().resolveAccount({ bankCode, accountNumber }),
     async subaccountFor(pharmacyId) { return (await repo.getPayout(pharmacyId))?.subaccount_code || null; },
 
