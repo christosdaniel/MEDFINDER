@@ -1,8 +1,11 @@
 import { useState, type FormEvent } from 'react';
-import { Button, Field, Icon, PasswordInput } from '@medfinder/web-shared';
+import { Button, CodeStep, Field, Icon, PasswordInput, PASSWORD_HINT, TwoFactorPrompt } from '@medfinder/web-shared';
 import { api } from '../api';
 import { useAuth } from '../auth';
 import LocationPicker from '../components/LocationPicker';
+
+const SITE = 'https://christosdaniel.github.io/MEDFINDER';
+type Answer = { token?: string; pharmacy?: any; needs2fa?: boolean; challenge?: string; needsVerification?: boolean; email?: string; sentTo?: string; devOtp?: string };
 
 const REGIONS = ['Greater Accra', 'Ashanti', 'Western', 'Central', 'Eastern', 'Volta', 'Northern', 'Upper East', 'Upper West', 'Bono', 'Bono East', 'Ahafo', 'Western North', 'Oti', 'Savannah', 'North East'];
 
@@ -15,7 +18,7 @@ const PACKS: [string, string, string, number, number, string][] = [
 ];
 
 export default function AuthPage() {
-  const [mode, setMode] = useState<'login' | 'register'>('login');
+  const [mode, setMode] = useState<'login' | 'register' | 'forgot'>('login');
   return (
     <div className="auth">
       <aside className="auth-aside">
@@ -37,25 +40,50 @@ export default function AuthPage() {
         <p className="small" style={{ position: 'relative', zIndex: 1 }}>© MedFinder Ghana</p>
       </aside>
       <main className="auth-main">
-        {mode === 'login' ? <Login onSwitch={() => setMode('register')} /> : <Register onSwitch={() => setMode('login')} />}
+        {mode === 'login' && <Login onSwitch={() => setMode('register')} onForgot={() => setMode('forgot')} />}
+        {mode === 'register' && <Register onSwitch={() => setMode('login')} />}
+        {mode === 'forgot' && <Forgot onBack={() => setMode('login')} />}
       </main>
     </div>
   );
 }
 
-function Login({ onSwitch }: { onSwitch: () => void }) {
+/** After a password, code or 2FA step: sign in, or show the next step. */
+function useAnswer(onDone?: (token: string, pharmacy: any) => Promise<any> | void) {
   const { signIn } = useAuth();
+  const [step, setStep] = useState<Answer | null>(null);
+  const handle = async (r: Answer) => {
+    if (r.token && r.pharmacy) { const p = (await onDone?.(r.token, r.pharmacy)) ?? r.pharmacy; signIn(r.token, p); }
+    else setStep(r);
+  };
+  return { step, setStep, handle };
+}
+
+function Login({ onSwitch, onForgot }: { onSwitch: () => void; onForgot: () => void }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const { step, setStep, handle } = useAnswer();
   const submit = async (e: FormEvent) => {
     e.preventDefault(); setBusy(true); setError('');
-    try {
-      const r = await api.post('/pharmacy/auth/login', { email, password });
-      signIn(r.token, r.pharmacy);
-    } catch (err: any) { setError(err.message); } finally { setBusy(false); }
+    try { await handle(await api.post('/pharmacy/auth/login', { email: email.trim(), password })); }
+    catch (err: any) { setError(err.message); } finally { setBusy(false); }
   };
+  if (step?.needs2fa) return (
+    <div className="auth-card" style={{ maxWidth: 420 }}>
+      <div><h1>Two-step login</h1></div>
+      <TwoFactorPrompt onSubmit={async (code) => handle(await api.post('/pharmacy/auth/2fa', { challenge: step.challenge, code }))} onCancel={() => setStep(null)} />
+    </div>
+  );
+  if (step?.needsVerification) return (
+    <div className="auth-card" style={{ maxWidth: 420 }}>
+      <div><h1>Confirm your email</h1></div>
+      <CodeStep sentTo={step.sentTo || step.email!} devOtp={step.devOtp}
+        onSubmit={async (code) => handle(await api.post('/pharmacy/auth/verify-email', { email: step.email, code }))}
+        onResend={async () => (await api.post('/pharmacy/auth/resend-code', { email: step.email, purpose: 'verify' })).devOtp} />
+    </div>
+  );
   return (
     <div className="auth-card" style={{ maxWidth: 420 }}>
       <div>
@@ -66,6 +94,7 @@ function Login({ onSwitch }: { onSwitch: () => void }) {
         {error && <div className="error-box">{error}</div>}
         <Field label="Email"><input type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></Field>
         <Field label="Password"><PasswordInput autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required /></Field>
+        <button type="button" className="link-btn" style={{ alignSelf: 'flex-end' }} onClick={onForgot}>Forgot password?</button>
         <Button type="submit" loading={busy} className="btn-block">Sign in</Button>
       </form>
       <p className="auth-switch">New to MedFinder? <button onClick={onSwitch}>Register your pharmacy</button></p>
@@ -73,16 +102,63 @@ function Login({ onSwitch }: { onSwitch: () => void }) {
   );
 }
 
+function Forgot({ onBack }: { onBack: () => void }) {
+  const [email, setEmail] = useState('');
+  const [sent, setSent] = useState<{ devOtp?: string } | null>(null);
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const { step, setStep, handle } = useAnswer();
+  const send = async (e: FormEvent) => {
+    e.preventDefault(); setBusy(true); setError('');
+    try { setSent(await api.post('/pharmacy/auth/forgot-password', { email: email.trim() })); } catch (err: any) { setError(err.message); } finally { setBusy(false); }
+  };
+  if (step?.needs2fa) return (
+    <div className="auth-card" style={{ maxWidth: 420 }}>
+      <div><h1>Two-step login</h1></div>
+      <TwoFactorPrompt onSubmit={async (code) => handle(await api.post('/pharmacy/auth/2fa', { challenge: step.challenge, code }))} onCancel={() => setStep(null)} />
+    </div>
+  );
+  return (
+    <div className="auth-card" style={{ maxWidth: 420 }}>
+      <div><h1>Reset your password</h1><p className="muted mt-s">We'll email a code to the address you sign in with.</p></div>
+      {!sent ? (
+        <form onSubmit={send}>
+          {error && <div className="error-box">{error}</div>}
+          <Field label="Email"><input type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></Field>
+          <Button type="submit" loading={busy} className="btn-block">Send reset code</Button>
+        </form>
+      ) : (
+        <CodeStep sentTo={email.trim()} devOtp={sent.devOtp}
+          onSubmit={async (code) => {
+            if (password.length < 8) throw new Error(`New password needs ${PASSWORD_HINT.toLowerCase()}`);
+            await handle(await api.post('/pharmacy/auth/reset-password', { email: email.trim(), code, password }));
+          }}
+          onResend={async () => (await api.post('/pharmacy/auth/forgot-password', { email: email.trim() })).devOtp}>
+          <Field label="New password" hint={PASSWORD_HINT}><PasswordInput autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
+        </CodeStep>
+      )}
+      <p className="auth-switch"><button onClick={onBack}>Back to sign in</button></p>
+    </div>
+  );
+}
+
 type Form = Record<string, any>;
 
 function Register({ onSwitch }: { onSwitch: () => void }) {
-  const { signIn } = useAuth();
   const [step, setStep] = useState(0);
   const [f, setF] = useState<Form>({ region: 'Greater Accra', city: 'Accra', offersDelivery: false, deliveryFee: 0, lat: null, lng: null });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [logo, setLogo] = useState<File | null>(null);
+  // After the email is confirmed, upload the chosen picture with the new session.
+  const answer = useAnswer(async (token, pharmacy) => {
+    if (!logo) return pharmacy;
+    api.setToken(token);
+    const fd = new FormData(); fd.append('image', logo);
+    return (await api.post('/pharmacy/me/logo', fd).catch(() => ({ pharmacy }))).pharmacy;
+  });
   const set = (k: string) => (e: any) => setF({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
 
   const stepFields = [
@@ -94,7 +170,8 @@ function Register({ onSwitch }: { onSwitch: () => void }) {
     const errs: Record<string, string> = {};
     for (const k of stepFields[step]) if (!String(f[k] ?? '').trim()) errs[k] = 'Required';
     if (step === 2) {
-      if ((f.password || '').length < 8) errs.password = 'Use at least 8 characters';
+      if ((f.password || '').length < 8 || !/[a-z]/i.test(f.password) || !/\d/.test(f.password)) errs.password = PASSWORD_HINT;
+      if (!f.acceptTerms) errs.acceptTerms = 'Please accept the Terms and Privacy Policy';
       if (f.password !== f.confirm) errs.confirm = 'Passwords do not match';
     }
     setErrors(errs);
@@ -109,20 +186,22 @@ function Register({ onSwitch }: { onSwitch: () => void }) {
     try {
       const { confirm: _c, ...body } = f;
       if (body.lat === null) { delete body.lat; delete body.lng; }
-      const r = await api.post('/pharmacy/auth/register', body);
-      let pharmacy = r.pharmacy;
-      if (logo) {
-        api.setToken(r.token);
-        const fd = new FormData(); fd.append('image', logo);
-        pharmacy = (await api.post('/pharmacy/me/logo', fd).catch(() => ({ pharmacy }))).pharmacy;
-      }
-      signIn(r.token, pharmacy);
+      await answer.handle(await api.post('/pharmacy/auth/register', { ...body, email: String(body.email).trim() }));
     } catch (err: any) {
       setError(err.message);
       if (err.details) setErrors(err.details);
     } finally { setBusy(false); }
   };
 
+  const v = answer.step;
+  if (v?.needsVerification) return (
+    <div className="auth-card" style={{ maxWidth: 460 }}>
+      <div><h1>Confirm your email</h1><p className="muted mt-s">One last step before we review your pharmacy.</p></div>
+      <CodeStep sentTo={v.sentTo || v.email!} devOtp={v.devOtp}
+        onSubmit={async (code) => answer.handle(await api.post('/pharmacy/auth/verify-email', { email: v.email, code }))}
+        onResend={async () => (await api.post('/pharmacy/auth/resend-code', { email: v.email, purpose: 'verify' })).devOtp} />
+    </div>
+  );
   return (
     <div className="auth-card">
       <div>
@@ -166,7 +245,7 @@ function Register({ onSwitch }: { onSwitch: () => void }) {
         )}
         {step === 2 && (
           <>
-            <Field label="Password" error={errors.password} hint="At least 8 characters"><PasswordInput autoComplete="new-password" value={f.password || ''} onChange={set('password')} /></Field>
+            <Field label="Password" error={errors.password} hint={PASSWORD_HINT}><PasswordInput autoComplete="new-password" value={f.password || ''} onChange={set('password')} /></Field>
             <Field label="Confirm password" error={errors.confirm}><PasswordInput autoComplete="new-password" value={f.confirm || ''} onChange={set('confirm')} /></Field>
             <Field label="Profile picture (optional)" hint="Your logo or a photo of your shopfront, so patients recognise you. You can add it later in your profile.">
               <div className="row">
@@ -177,6 +256,8 @@ function Register({ onSwitch }: { onSwitch: () => void }) {
                 </label>
               </div>
             </Field>
+            <label className="check"><input type="checkbox" checked={!!f.acceptTerms} onChange={set('acceptTerms')} /> <span>I agree to the <a href={`${SITE}/terms.html`} target="_blank" rel="noreferrer">Terms</a> and <a href={`${SITE}/privacy.html`} target="_blank" rel="noreferrer">Privacy Policy</a></span></label>
+            {errors.acceptTerms && <p className="small" style={{ color: 'var(--red)' }}>{errors.acceptTerms}</p>}
             <div className="info-box"><Icon name="shield" /><span>After you register, MedFinder checks your licence. Your pharmacy becomes visible to patients once approved. You get a free trial period to start.</span></div>
           </>
         )}

@@ -1,33 +1,44 @@
 import express from 'express';
 import cors from 'cors';
+import helmet from 'helmet';
 import { config } from './config.js';
 import { db } from './db.js';
+import { identity } from './modules/identity/index.js';
+import { bus } from './core/events.js';
+import { registerAuditSubscribers } from './modules/audit/audit.subscribers.js';
+import { createAuditRepo } from './modules/audit/audit.repository.js';
 import { HttpError } from './lib/http.js';
 import publicRoutes from './routes/public.js';
 import patientRoutes from './routes/patient.js';
 import pharmacyRoutes from './routes/pharmacy.js';
 import adminRoutes from './routes/admin.js';
 import syncRoutes from './routes/sync.js';
+import { filesRoutes } from './modules/files/files.routes.js';
 
 export function createApp() {
+  registerAuditSubscribers(bus, createAuditRepo(db));
   const app = express();
   app.set('trust proxy', 1);
   app.use(cors({ origin: config.corsOrigins.includes('*') ? true : config.corsOrigins }));
   app.use(express.json({ limit: '1mb' }));
-  app.use((req, res, next) => {
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('X-Frame-Options', 'DENY');
-    next();
-  });
+  // Security headers. API responses are data, never pages: nothing may be framed or run scripts.
+  // Images are loaded by the apps from another origin, hence cross-origin resource policy.
+  app.use(helmet({
+    contentSecurityPolicy: { directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] } },
+    crossOriginResourcePolicy: { policy: 'cross-origin' },
+  }));
 
   app.get('/api/health', (_req, res) => res.json({ ok: true, service: 'medfinder-api', time: new Date().toISOString(),
     // 'postgres' = Supabase/DATABASE_URL (permanent); 'embedded' = temporary, wiped when the server restarts.
-    database: db.kind === 'postgres' ? 'postgres' : 'embedded' }));
+    database: db.kind === 'postgres' ? 'postgres' : 'embedded',
+    // How sign-up codes are delivered: email | sms | console (local testing) | unavailable.
+    codes: identity.codes.status() }));
   app.use('/api', publicRoutes);
   app.use('/api/patient', patientRoutes);
   app.use('/api/pharmacy', pharmacyRoutes);
   app.use('/api/admin', adminRoutes);
   app.use('/api/sync', syncRoutes);
+  app.use('/api/files', filesRoutes());
 
   app.use('/api', (_req, _res, next) => next(new HttpError(404, 'Endpoint not found')));
 

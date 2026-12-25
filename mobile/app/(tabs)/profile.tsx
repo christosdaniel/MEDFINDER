@@ -37,7 +37,7 @@ export default function Profile() {
 
   const confirmSignOut = () => {
     if (Platform.OS === 'web') { signOut(); return; }
-    Alert.alert('Sign out?', 'You will need your phone number and password to sign in again.', [
+    Alert.alert('Sign out?', 'You will need your phone number or email and your password to sign in again.', [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Sign out', style: 'destructive', onPress: signOut },
     ]);
@@ -48,7 +48,10 @@ export default function Profile() {
     ['location-outline', 'Saved addresses', () => router.push('/addresses')],
     ...(features.health_assistant ? [['medkit-outline', 'Health assistant (AI)', () => router.push('/assistant')] as [keyof typeof Ionicons.glyphMap, string, () => void]] : []),
     ['color-palette-outline', 'Appearance & preferences', () => router.push('/settings')],
+    ['shield-checkmark-outline', 'Security & two-step login', () => router.push('/security')],
+    ['lock-closed-outline', 'Privacy & my data', () => router.push('/privacy')],
     ['bag-handle-outline', 'My orders', () => router.push('/(tabs)/orders')],
+    ['document-text-outline', 'My prescriptions', () => router.push('/prescriptions')],
     ['notifications-outline', 'Notifications & restock alerts', () => router.push('/notifications')],
     ['flag-outline', 'Report a problem with a pharmacy', () => router.push('/report')],
     ['call-outline', 'Contact MedFinder support', () => supportPhone && Linking.openURL(`tel:${supportPhone.replace(/\s/g, '')}`)],
@@ -72,6 +75,21 @@ export default function Profile() {
             <Pressable onPress={changePhoto}><Text style={{ color: colors.green3, fontFamily: font.semibold, marginTop: 4 }}>{patient.avatarImageId ? 'Change photo' : 'Add a profile photo'}</Text></Pressable>
           </View>
         </Card>
+        {patient.emailMissing && (
+          <Notice icon="mail-outline" text="Add your email address so we can send you sign-in and password reset codes." action="Add email" onPress={() => router.push('/edit-profile')} />
+        )}
+        {!patient.emailMissing && patient.emailVerified === false && (
+          <Notice icon="mail-unread-outline" text={`Confirm ${patient.email} to use it for codes and password resets.`} action="Send code" onPress={async () => {
+            try { const r = await api.post('/patient/auth/resend-code', { email: patient.email, purpose: 'verify' }); router.push({ pathname: '/(auth)/verify', params: { email: patient.email!, devOtp: r.devOtp ?? '' } }); }
+            catch (e: any) { show('Could not send code', e.message); }
+          }} />
+        )}
+        {patient.consentNeeded && (
+          <Notice icon="document-text-outline" text="We've updated our Privacy Policy and Terms. Please review them." action="Review and accept" onPress={() => router.push('/privacy')} />
+        )}
+        {patient.passwordWeak && (
+          <Notice icon="key-outline" text="Your password is easy to guess. Choose a stronger one to keep your account safe." action="Change password" onPress={() => router.push('/security')} />
+        )}
         <Card style={{ paddingVertical: 4 }}>
           {items.map(([icon, label, onPress], i) => (
             <Pressable key={label} onPress={onPress} style={[s.row, { paddingVertical: 15 }, i > 0 && { borderTopWidth: 1, borderTopColor: colors.line }]}>
@@ -88,5 +106,17 @@ export default function Profile() {
         <Text style={[s.muted, { textAlign: 'center', fontSize: 12 }]}>MedFinder Ghana · v1.0.0{'\n'}Find medicine, save time and stay healthy.</Text>
       </ScrollView>
     </SafeAreaView>
+  );
+}
+
+function Notice({ icon, text, action, onPress }: { icon: keyof typeof Ionicons.glyphMap; text: string; action: string; onPress: () => void }) {
+  return (
+    <View style={{ flexDirection: 'row', gap: 10, backgroundColor: colors.sunBg, borderRadius: 16, padding: 14, alignItems: 'flex-start' }}>
+      <Ionicons name={icon} size={20} color={colors.amberText} style={{ marginTop: 1 }} />
+      <View style={{ flex: 1, gap: 6 }}>
+        <Text style={{ color: colors.amberText, fontSize: 14, lineHeight: 19 }}>{text}</Text>
+        <Pressable onPress={onPress} accessibilityRole="button"><Text style={{ color: colors.amberText, fontFamily: font.bold }}>{action}</Text></Pressable>
+      </View>
+    </View>
   );
 }

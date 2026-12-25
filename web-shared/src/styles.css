@@ -268,3 +268,5 @@ table { border-collapse: collapse; width: 100%; }
 @media (max-width: 560px) {
   .grid-4 { grid-template-columns: 1fr; }
 }
+.link-btn { background: none; border: 0; padding: 4px 0; color: var(--green3); font: inherit; font-weight: 600; cursor: pointer; }
+.link-btn:hover { text-decoration: underline; }

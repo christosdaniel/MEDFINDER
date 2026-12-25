@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Button, Field, Spinner, fmtDate, timeAgo, useLoad, useToast, PasswordInput } from '@medfinder/web-shared';
+import { Button, Field, PASSWORD_HINT, SecurityPanel, Spinner, fmtDate, useLoad, useToast, PasswordInput } from '@medfinder/web-shared';
+import { useAuth } from '../auth';
 import { api } from '../api';
 
 export default function Settings() {
-  return (<><SystemSettings /><div className="grid-2" style={{ alignItems: 'start' }}><Admins /><Password /></div><Audit /></>);
+  const { refresh } = useAuth();
+  return (<><SystemSettings /><Admins /><h2 style={{ marginTop: 8 }}>Your account security</h2><SecurityPanel api={api} base="/admin/security" onChanged={refresh} /></>);
 }
 
 function SystemSettings() {
@@ -35,41 +37,13 @@ function Admins() {
   return (
     <div className="card stack">
       <h3>Admin accounts</h3>
-      <div className="list">{data?.admins.map((a: any) => <div className="list-item" key={a.id}><span className="avatar">{a.name[0]}</span><div className="grow"><strong>{a.name}</strong><p className="muted small">{a.email}</p></div><span className="muted small">since {fmtDate(a.createdAt)}</span></div>)}</div>
+      <div className="list">{data?.admins.map((a: any) => <div className="list-item" key={a.id}><span className="avatar">{a.name[0]}</span><div className="grow"><strong>{a.name}</strong><p className="muted small">{a.email}</p></div>{a.twoFactor ? <span className="badge badge-green">Two-step on</span> : <span className="badge badge-amber">Two-step off</span>}<span className="muted small">since {fmtDate(a.createdAt)}</span></div>)}</div>
       <div className="grid-3">
         <Field label="Name"><input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
         <Field label="Email"><input value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>
-        <Field label="Temporary password"><PasswordInput value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} /></Field>
+        <Field label="Temporary password" hint={PASSWORD_HINT}><PasswordInput value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} /></Field>
       </div>
       <div><Button variant="secondary" onClick={add} disabled={!f.name || !f.email || f.password.length < 8}>Add admin</Button></div>
-    </div>
-  );
-}
-
-function Password() {
-  const toast = useToast();
-  const [cur, setCur] = useState('');
-  const [nw, setNw] = useState('');
-  const save = () => api.post('/admin/me/password', { currentPassword: cur, newPassword: nw }).then(() => { toast('Password changed'); setCur(''); setNw(''); }).catch((e) => toast(e.message, 'err'));
-  return (
-    <div className="card stack">
-      <h3>Change your password</h3>
-      <Field label="Current password"><PasswordInput value={cur} onChange={(e) => setCur(e.target.value)} /></Field>
-      <Field label="New password" hint="At least 8 characters"><PasswordInput value={nw} onChange={(e) => setNw(e.target.value)} /></Field>
-      <div><Button variant="secondary" onClick={save} disabled={!cur || nw.length < 8}>Update password</Button></div>
-    </div>
-  );
-}
-
-function Audit() {
-  const { data } = useLoad(() => api.get('/admin/audit'));
-  return (
-    <div className="card flush">
-      <div className="card-head"><h3>Audit log</h3></div>
-      <div className="table-wrap" style={{ maxHeight: 360 }}><table className="table">
-        <thead><tr><th>When</th><th>Admin</th><th>Action</th><th>Target</th></tr></thead>
-        <tbody>{data?.entries.map((e: any) => <tr key={e.id}><td className="muted small">{timeAgo(e.createdAt)}</td><td>{e.admin}</td><td className="mono">{e.action}</td><td className="mono muted">{e.target || '—'}</td></tr>)}</tbody>
-      </table></div>
     </div>
   );
 }

@@ -26,6 +26,7 @@ Design references: [use case diagram](docs/diagrams/use_case_diagram.drawio), [a
 - **Pharmacy page**: profile picture, bio, address, opening hours, phone/WhatsApp, map, directions, and the full list of medicines with photos, prices and stock (tap a photo to enlarge).
 - **Profile picture**: take a photo or pick one from the gallery.
 - **Order** from one pharmacy: pickup or delivery, cash or Mobile Money, notes.
+- **Order with a prescription**: take a photo or upload a picture or PDF, list the medicines, and see which pharmacies have everything (price, distance, delivery). Attaching a prescription is optional; the pharmacist records a decision (checked, approved without, or declined with a reason) before accepting any order with a prescription medicine. Saved under *Profile → My prescriptions*; stored encrypted.
 - **Track orders** live: placed → accepted → preparing → ready / on the way → completed. Cancel while still pending.
 - **Restock alerts**: "Notify me when available" when no pharmacy has a medicine.
 - **Notifications**, **report a pharmacy**, edit profile and address, change password, delete account.
@@ -43,7 +44,7 @@ Design references: [use case diagram](docs/diagrams/use_case_diagram.drawio), [a
 - **Link your database**:
   - Upload **Excel (.xlsx), CSV, or Microsoft Access (.mdb / .accdb)**. Columns are detected automatically (e.g. "Drug Name", "Selling Price", "Qty on hand") with a preview and manual column mapping. Choose *update listed medicines* or *full stock take*.
   - **Automatic sync**: run the Stock Sync agent on the pharmacy computer. It watches the stock file and uploads it every time it is saved, using a private sync key.
-- **Orders**: new, in progress and history. Each order shows the **patient's name, phone (call / WhatsApp / SMS), email, delivery address and directions**. Accept or decline, then mark preparing, ready / out for delivery, completed. Stock is reserved when an order is accepted.
+- **Orders**: new, in progress and history. Each order shows the **patient's name, phone (call / WhatsApp / SMS), email, delivery address and directions**. Accept or decline, then mark preparing, ready / out for delivery, completed. Stock is reserved when an order is accepted. Orders with a prescription medicine show the attached prescription (or "no prescription attached"); record **Prescription checked**, **Approve without prescription** or **Decline prescription** before accepting.
 - **Subscription** (monthly plan, free trial, billing history) and **profile** settings.
 
 ### Admin console
@@ -153,6 +154,15 @@ The sync key is in the pharmacy portal. Use `--table Stock` for Access databases
 
 The patient app (web version), pharmacy portal and admin console publish to GitHub Pages and the API to Render (free tier). To test all three together, follow [docs/TESTING.md](docs/TESTING.md). Setup takes a few clicks; see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#quick-hosted-demo-render-api--github-pages-web-apps).
 
+## Security and privacy
+
+- Sign-up and password-reset codes are emailed (Brevo), never shown by a production server.
+- Strong-password rules, account lockout after repeated wrong passwords, and per-device sessions you can sign out.
+- Optional two-step login (authenticator app + backup codes) for patients, pharmacies and admins.
+- Prescriptions and insurance cards are stored encrypted (AES-256-GCM); every view is logged.
+- Security log for admins; data export, account deletion and consent tracking for patients.
+- [Privacy Policy](site/privacy.html) · [Terms](site/terms.html) · [Architecture](docs/ARCHITECTURE.md)
+
 ## Going to production
 
-See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). In short: set `JWT_SECRET`, `ADMIN_EMAIL`/`ADMIN_PASSWORD` and `CORS_ORIGINS`; plug in an SMS provider for OTP (`backend/src/lib/sms.js`) and a payment provider for subscriptions/MoMo; build the web apps; and build the mobile app with EAS.
+See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). In short: set `JWT_SECRET`, `ADMIN_EMAIL`/`ADMIN_PASSWORD` and `CORS_ORIGINS`; add the email and encryption keys (see "Email codes and encryption" in the deployment guide) and a payment provider for subscriptions/MoMo; build the web apps; and build the mobile app with EAS.

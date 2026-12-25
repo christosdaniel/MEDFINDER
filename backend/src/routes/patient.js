@@ -1,19 +1,26 @@
 // Patient accounts (sign up, OTP verification, login that is remembered),
 // orders, notifications, restock alerts and complaints.
 import { Router } from 'express';
-import bcrypt from 'bcryptjs';
 import crypto from 'node:crypto';
 import { db, tx } from '../db.js';
 import { config } from '../config.js';
-import { signToken, hashPassword, checkPassword, requireAuth, rateLimit } from '../lib/auth.js';
+import { checkPassword, requireAuth, rateLimit } from '../lib/auth.js';
 import { validate, normalizePhone, PHONE_RE, EMAIL_RE, bad, notFound, HttpError } from '../lib/http.js';
 import { notify } from '../lib/notify.js';
-import { sendSms } from '../lib/sms.js';
 import { VISIBLE } from './public.js';
 import { serializeOrder, loadOrder, loadOrders } from './orders-common.js';
 import { imageUpload, saveImage, deleteImage } from '../lib/images.js';
 import { mergePrefs, readPrefs, PATIENT_PREFS } from '../lib/preferences.js';
+import { patientAuthRoutes } from '../modules/identity/patient-auth.routes.js';
+import { securityRoutes } from '../modules/identity/security.routes.js';
+import { changePassword } from '../modules/identity/login.js';
+import { identity } from '../modules/identity/index.js';
+import { privacy } from '../modules/privacy/index.js';
+import { privacyRoutes } from '../modules/privacy/privacy.routes.js';
+import { POLICY_VERSION } from '../modules/privacy/policy-version.js';
 import { chat as assistantChat } from '../lib/assistant.js';
+import { prescriptionRoutes } from '../modules/prescriptions/prescriptions.routes.js';
+import { prescriptions } from '../modules/prescriptions/index.js';
 
 const r = Router();
 
@@ -31,120 +38,36 @@ export function patientProfile(p) {
     lat: p.lat,
     lng: p.lng,
     phoneVerified: !!p.phone_verified,
+    emailVerified: !!p.email_verified,
+    emailMissing: !p.email,
+    passwordWeak: !!p.password_weak,
+    twoFactor: !!p.totp_enabled,
+    consentNeeded: (p.consent_version ?? null) !== POLICY_VERSION,
     preferences: readPrefs(p.preferences, PATIENT_PREFS),
     createdAt: p.created_at,
     avatarImageId: p.avatar_image_id ?? null,
   };
 }
 
-async function issueOtp(phone, purpose) {
-  const code = String(crypto.randomInt(100000, 1000000));
-  (await db.run(`UPDATE otp_codes SET used = 1 WHERE phone = ? AND purpose = ? AND used = 0`, phone, purpose));
-  (await db.run(`INSERT INTO otp_codes (phone, code_hash, purpose, expires_at) VALUES (?, ?, ?, now() + interval '10 minutes')`, phone, await bcrypt.hash(code, 8), purpose));
-  await sendSms(phone, `Your MedFinder code is ${code}. It expires in 10 minutes.`);
-  return config.exposeDevOtp ? { devOtp: code } : {};
-}
-
-async function consumeOtp(phone, purpose, code) {
-  const row = (await db.get(`SELECT * FROM otp_codes WHERE phone = ? AND purpose = ? AND used = 0 AND expires_at > now() ORDER BY id DESC LIMIT 1`, phone, purpose));
-  if (!row) throw bad('Code expired. Request a new one.');
-  if (row.attempts >= 5) throw bad('Too many wrong attempts. Request a new code.');
-  if (!(await bcrypt.compare(String(code), row.code_hash))) {
-    (await db.run('UPDATE otp_codes SET attempts = attempts + 1 WHERE id = ?', row.id));
-    throw bad('Incorrect code');
-  }
-  (await db.run('UPDATE otp_codes SET used = 1 WHERE id = ?', row.id));
-}
-
-async function session(p) {
-  (await db.run(`UPDATE patients SET last_login_at = now() WHERE id = ?`, p.id));
-  return { token: signToken('patient', p.id), patient: patientProfile(p) };
-}
-
-const phoneRule = { required: true, pattern: PHONE_RE, message: 'must be a valid phone number e.g. 024 123 4567' };
-
-// ---------- Auth ----------
-r.post('/auth/register', rateLimit({ max: 10 }), async (req, res) => {
-  const body = { ...req.body, phone: normalizePhone(req.body?.phone) };
-  const v = validate(body, {
-    firstName: { required: true, max: 60 },
-    lastName: { required: true, max: 60 },
-    phone: phoneRule,
-    password: { required: true, min: 6, max: 100 },
-    email: { pattern: EMAIL_RE, message: 'must be a valid email' },
-    age: { type: 'number', min: 1, max: 120, int: true },
-  });
-  const existing = (await db.get('SELECT * FROM patients WHERE phone = ?', v.phone));
-  if (existing?.phone_verified) throw new HttpError(409, 'An account with this phone number already exists. Please log in.');
-  const hash = await hashPassword(v.password);
-  if (existing) {
-    (await db.run(`UPDATE patients SET first_name = ?, last_name = ?, email = ?, age = ?, password_hash = ? WHERE id = ?`, v.firstName, v.lastName, v.email ?? null, v.age ?? null, hash, existing.id));
-  } else {
-    (await db.run(`INSERT INTO patients (first_name, last_name, phone, email, age, password_hash) VALUES (?, ?, ?, ?, ?, ?)`, v.firstName, v.lastName, v.phone, v.email ?? null, v.age ?? null, hash));
-  }
-  res.status(201).json({ needsVerification: true, phone: v.phone, ...(await issueOtp(v.phone, 'verify')) });
-});
-
-r.post('/auth/verify-otp', rateLimit({ max: 15 }), async (req, res) => {
-  const phone = normalizePhone(req.body?.phone);
-  const v = validate({ ...req.body, phone }, { phone: phoneRule, code: { required: true, pattern: /^\d{6}$/, message: 'must be 6 digits' } });
-  const p = (await db.get('SELECT * FROM patients WHERE phone = ?', v.phone));
-  if (!p) throw notFound('Account not found');
-  await consumeOtp(v.phone, 'verify', v.code);
-  (await db.run('UPDATE patients SET phone_verified = 1 WHERE id = ?', p.id));
-  if (!p.phone_verified) {
-    await notify('patient', p.id, 'welcome', `Welcome to MedFinder, ${p.first_name}!`, 'Search for any medicine to see which pharmacies near you have it in stock.');
-  }
-  res.json(await session({ ...p, phone_verified: 1 }));
-});
-
-r.post('/auth/resend-otp', rateLimit({ max: 5 }), async (req, res) => {
-  const phone = normalizePhone(req.body?.phone);
-  const purpose = req.body?.purpose === 'reset' ? 'reset' : 'verify';
-  const p = (await db.get('SELECT id FROM patients WHERE phone = ?', phone));
-  if (!p) throw notFound('Account not found');
-  res.json({ sent: true, ...(await issueOtp(phone, purpose)) });
-});
-
-r.post('/auth/login', rateLimit({ max: 10 }), async (req, res) => {
-  const phone = normalizePhone(req.body?.phone);
-  const v = validate({ ...req.body, phone }, { phone: phoneRule, password: { required: true } });
-  const p = (await db.get('SELECT * FROM patients WHERE phone = ?', v.phone));
-  if (!p || !(await checkPassword(v.password, p.password_hash))) throw new HttpError(401, 'Wrong phone number or password');
-  if (p.status === 'suspended') throw new HttpError(403, 'This account has been suspended. Contact support.');
-  if (!p.phone_verified) {
-    return res.json({ needsVerification: true, phone: p.phone, ...(await issueOtp(p.phone, 'verify')) });
-  }
-  res.json(await session(p));
-});
-
-r.post('/auth/forgot-password', rateLimit({ max: 5 }), async (req, res) => {
-  const phone = normalizePhone(req.body?.phone);
-  const p = (await db.get('SELECT id FROM patients WHERE phone = ?', phone));
-  // Same response whether or not the account exists.
-  const extra = p ? await issueOtp(phone, 'reset') : {};
-  res.json({ sent: true, phone, ...extra });
-});
-
-r.post('/auth/reset-password', rateLimit({ max: 10 }), async (req, res) => {
-  const phone = normalizePhone(req.body?.phone);
-  const v = validate({ ...req.body, phone }, { phone: phoneRule, code: { required: true }, password: { required: true, min: 6, max: 100 } });
-  const p = (await db.get('SELECT * FROM patients WHERE phone = ?', v.phone));
-  if (!p) throw bad('Code expired. Request a new one.');
-  await consumeOtp(v.phone, 'reset', v.code);
-  (await db.run('UPDATE patients SET password_hash = ?, phone_verified = 1 WHERE id = ?', await hashPassword(v.password), p.id));
-  res.json(await session({ ...p, phone_verified: 1 }));
-});
+// ---------- Auth (sign-up, sign-in, codes, 2FA) lives in the identity module ----------
+r.use('/auth', patientAuthRoutes({
+  patientProfile,
+  onVerified: (p) => notify('patient', p.id, 'welcome', `Welcome to MedFinder, ${p.first_name}!`, 'Search for any medicine to see which pharmacies near you have it in stock.'),
+}));
 
 // ---------- Everything below needs a signed-in patient ----------
 r.use(requireAuth('patient'));
+r.use('/security', securityRoutes('patient'));
+r.use('/privacy', privacyRoutes('patient'));
+r.use('/prescriptions', prescriptionRoutes());
 
 const me = async (req) => (await db.get('SELECT * FROM patients WHERE id = ?', req.user.id));
 
 r.get('/me', async (req, res) => res.json({ patient: patientProfile(await me(req)) }));
 
 r.patch('/me', async (req, res) => {
-  const v = validate(req.body, {
+  const body = { ...req.body, email: typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() || undefined : req.body?.email };
+  const v = validate(body, {
     firstName: { max: 60 }, lastName: { max: 60 },
     email: { pattern: EMAIL_RE, message: 'must be a valid email' },
     age: { type: 'number', min: 1, max: 120, int: true },
@@ -155,11 +78,22 @@ r.patch('/me', async (req, res) => {
   const prefs = mergePrefs(readPrefs((await me(req)).preferences, PATIENT_PREFS), req.body.preferences, PATIENT_PREFS);
   if (prefs) await db.run('UPDATE patients SET preferences = ?::jsonb WHERE id = ?', JSON.stringify(prefs), req.user.id);
   const map = { firstName: 'first_name', lastName: 'last_name', email: 'email', age: 'age', address: 'address', lat: 'lat', lng: 'lng', pushToken: 'push_token' };
-  const sets = Object.keys(v).filter((k) => map[k]);
-  if (sets.length) {
-    (await db.run(`UPDATE patients SET ${sets.map((k) => `${map[k]} = ?`).join(', ')} WHERE id = ?`, ...sets.map((k) => v[k]), req.user.id));
+  const current = await me(req);
+  // A new email address must be confirmed before it counts (it is used for codes and password resets).
+  const emailChanged = v.email !== undefined && v.email !== current.email;
+  if (emailChanged) {
+    const taken = await identity.repo.findByEmail('patient', v.email);
+    if (taken && taken.id !== current.id) throw new HttpError(409, 'Another account already uses this email');
   }
-  res.json({ patient: patientProfile(await me(req)) });
+  const sets = Object.keys(v).filter((k) => map[k] && (k !== 'email' || emailChanged));
+  if (sets.length) {
+    (await db.run(`UPDATE patients SET ${sets.map((k) => `${map[k]} = ?`).join(', ')}${emailChanged ? ', email_verified = 0' : ''} WHERE id = ?`, ...sets.map((k) => v[k]), req.user.id));
+  }
+  let emailCodeSentTo;
+  if (emailChanged) {
+    ({ sentTo: emailCodeSentTo } = await identity.codes.issue({ accountType: 'patient', accountId: current.id, channel: 'email', destination: v.email, purpose: 'verify_email' }));
+  }
+  res.json({ patient: patientProfile(await me(req)), ...(emailCodeSentTo ? { emailCodeSentTo } : {}) });
 });
 
 // ---------- Saved addresses (home, work...) ----------
@@ -219,22 +153,17 @@ r.delete('/me/avatar', async (req, res) => {
   res.json({ patient: patientProfile(await me(req)) });
 });
 
-r.post('/me/password', async (req, res) => {
-  const v = validate(req.body, { currentPassword: { required: true }, newPassword: { required: true, min: 6, max: 100 } });
-  const p = await me(req);
-  if (!(await checkPassword(v.currentPassword, p.password_hash))) throw bad('Current password is incorrect');
-  (await db.run('UPDATE patients SET password_hash = ? WHERE id = ?', await hashPassword(v.newPassword), p.id));
+r.post('/me/password', rateLimit({ max: 10, windowMs: 15 * 60_000 }), async (req, res) => {
+  await changePassword('patient', req, req.body?.currentPassword, req.body?.newPassword);
   res.json({ ok: true });
 });
 
-r.delete('/me', async (req, res) => {
+r.delete('/me', rateLimit({ max: 10, windowMs: 15 * 60_000 }), async (req, res) => {
   const p = await me(req);
   if (!(await checkPassword(String(req.body?.password || ''), p.password_hash))) throw bad('Password is incorrect');
   const open = (await db.get(`SELECT COUNT(*) AS n FROM orders WHERE patient_id = ? AND status IN ('pending','accepted','preparing','ready','out_for_delivery')`, p.id)).n;
   if (open) throw bad('You have orders in progress. Cancel or complete them before deleting your account.');
-  // Keep order history for pharmacies but remove personal details.
-  await deleteImage(p.avatar_image_id);
-  (await db.run(`UPDATE patients SET avatar_image_id = NULL, first_name = 'Deleted', last_name = 'User', phone = ?, email = NULL, address = NULL, lat = NULL, lng = NULL, push_token = NULL, status = 'suspended', password_hash = '' WHERE id = ?`, `deleted-${p.id}-${Date.now()}`, p.id));
+  await privacy.deletePatient(p, { ip: req.ip });
   res.json({ ok: true });
 });
 
@@ -248,6 +177,7 @@ r.post('/orders', async (req, res) => {
     deliveryLat: { type: 'number' }, deliveryLng: { type: 'number' },
     paymentMethod: { enum: ['cash', 'momo'], default: 'cash' },
     note: { max: 500 },
+    prescriptionId: { type: 'number', int: true },
   });
   const items = Array.isArray(req.body.items) ? req.body.items : [];
   if (!items.length) throw bad('Add at least one medicine to your order');
@@ -261,13 +191,15 @@ r.post('/orders', async (req, res) => {
     if (!v.deliveryAddress) throw bad('Enter a delivery address');
   }
   if (v.paymentMethod === 'momo' && !await flag('momo_payments')) throw bad('Mobile Money is not available right now. Choose cash.');
+  // A prescription is optional; if one is attached it must be the patient's own.
+  if (v.prescriptionId != null && !(await prescriptions.get(req.user.id, v.prescriptionId))) throw bad('Prescription not found. Choose another or order without one.');
 
   const order = await tx(async () => {
     const lines = [];
     for (const it of items) {
       const qty = Math.round(Number(it.quantity));
       if (!Number.isFinite(qty) || qty < 1 || qty > 100) throw bad('Each quantity must be between 1 and 100');
-      const inv = (await db.get(`SELECT i.*, m.name, m.strength FROM inventory i JOIN medicines m ON m.id = i.medicine_id WHERE i.pharmacy_id = ? AND i.medicine_id = ?`, pharmacy.id, Number(it.medicineId)));
+      const inv = (await db.get(`SELECT i.*, m.name, m.strength, m.requires_prescription FROM inventory i JOIN medicines m ON m.id = i.medicine_id WHERE i.pharmacy_id = ? AND i.medicine_id = ?`, pharmacy.id, Number(it.medicineId)));
       if (!inv) throw bad('One of the medicines is not sold at this pharmacy');
       if (inv.quantity < qty) throw bad(`Only ${inv.quantity} of ${inv.name} ${inv.strength} left at ${pharmacy.name}`);
       lines.push({ inv, qty });
@@ -275,9 +207,10 @@ r.post('/orders', async (req, res) => {
     const subtotal = Math.round(lines.reduce((s, l) => s + l.inv.price * l.qty, 0) * 100) / 100;
     const fee = v.method === 'delivery' ? pharmacy.delivery_fee : 0;
     const code = `MF-${Date.now().toString(36).toUpperCase().slice(-5)}${crypto.randomInt(10, 99)}`;
-    const id = Number((await db.get(`INSERT INTO orders (code, patient_id, pharmacy_id, method, delivery_address, delivery_lat, delivery_lng, payment_method, subtotal, delivery_fee, total, note)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, code, req.user.id, pharmacy.id, v.method, v.deliveryAddress ?? null,
-      v.deliveryLat ?? null, v.deliveryLng ?? null, v.paymentMethod, subtotal, fee, subtotal + fee, v.note ?? null)).id);
+    const rxStatus = lines.some((l) => l.inv.requires_prescription) ? 'pending' : 'none';
+    const id = Number((await db.get(`INSERT INTO orders (code, patient_id, pharmacy_id, method, delivery_address, delivery_lat, delivery_lng, payment_method, subtotal, delivery_fee, total, note, prescription_id, rx_status)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, code, req.user.id, pharmacy.id, v.method, v.deliveryAddress ?? null,
+      v.deliveryLat ?? null, v.deliveryLng ?? null, v.paymentMethod, subtotal, fee, subtotal + fee, v.note ?? null, v.prescriptionId ?? null, rxStatus)).id);
     for (const l of lines) {
       await db.run('INSERT INTO order_items (order_id, medicine_id, name, strength, unit_price, quantity) VALUES (?, ?, ?, ?, ?, ?)', id, l.inv.medicine_id, l.inv.name, l.inv.strength, l.inv.price, l.qty);
     }

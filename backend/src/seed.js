@@ -86,6 +86,8 @@ export async function seedDemo() {
   Admin     ${config.admin.email} / ${config.admin.password}
   Pharmacy  adompharmacy@demo.medfinder.gh / Pharmacy@123   (pending: spintex@demo.medfinder.gh)
   Patient   0241234567 / Patient@123`);
+  // Demo addresses can't receive email, so demo pharmacies start with their email confirmed.
+  await db.run(`UPDATE pharmacies SET email_verified = 1 WHERE email LIKE '%@demo.medfinder.gh'`);
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {

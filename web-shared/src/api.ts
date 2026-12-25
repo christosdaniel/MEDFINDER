@@ -47,6 +47,21 @@ export function createApi(storageKey: string) {
     getToken,
     setToken,
     setOnUnauthorized: (fn: () => void) => { onUnauthorized = fn; },
+    /** Forget the login here at once, and tell the server to end that session (best effort). */
+    signOut(path: string) {
+      const token = getToken();
+      setToken(null);
+      if (token) fetch(API_URL + path, { method: 'POST', headers: { Authorization: `Bearer ${token}` } }).catch(() => {});
+    },
+    /** Fetch a private file (e.g. a prescription) with the login token; never a public link. */
+    async getBlob(path: string): Promise<Blob> {
+      const token = getToken();
+      let res: Response;
+      try { res = await fetch(API_URL + path, { headers: token ? { Authorization: `Bearer ${token}` } : {} }); }
+      catch { throw new ApiError(0, 'Cannot reach MedFinder. Check your internet connection.'); }
+      if (!res.ok) throw new ApiError(res.status, res.status === 404 ? 'File not found' : `Request failed (${res.status})`);
+      return res.blob();
+    },
     get: <T = any>(p: string) => request<T>('GET', p),
     post: <T = any>(p: string, b?: unknown) => request<T>('POST', p, b ?? {}),
     patch: <T = any>(p: string, b?: unknown) => request<T>('PATCH', p, b ?? {}),

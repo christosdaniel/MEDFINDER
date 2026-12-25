@@ -279,6 +279,129 @@ ALTER TABLE pharmacies ADD COLUMN IF NOT EXISTS preferences JSONB NOT NULL DEFAU
 ALTER TABLE pharmacies ADD COLUMN IF NOT EXISTS brand_color TEXT;
 ALTER TABLE pharmacies ADD COLUMN IF NOT EXISTS cover_image_id INTEGER;
 
+-- ---------- Phase 1: identity, sessions, 2FA, private files, consent, audit ----------
+CREATE TABLE IF NOT EXISTS verification_codes (
+  id SERIAL PRIMARY KEY,
+  account_type TEXT NOT NULL,               -- patient | pharmacy | admin
+  account_id INTEGER,
+  channel TEXT NOT NULL,                    -- email | sms
+  destination TEXT NOT NULL,                -- normalised email address or phone number
+  purpose TEXT NOT NULL,                    -- verify_email | reset_password
+  code_hash TEXT NOT NULL,
+  expires_at TIMESTAMPTZ NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  used INTEGER NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_vcodes_dest ON verification_codes (destination, purpose);
+
+CREATE TABLE IF NOT EXISTS sessions (
+  id TEXT PRIMARY KEY,                      -- random, carried inside the login token
+  account_type TEXT NOT NULL,
+  account_id INTEGER NOT NULL,
+  device TEXT,
+  ip TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  last_seen_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  expires_at TIMESTAMPTZ NOT NULL,
+  revoked_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_sessions_account ON sessions (account_type, account_id);
+
+CREATE TABLE IF NOT EXISTS login_challenges (
+  id TEXT PRIMARY KEY,                      -- the 2FA step between password and session
+  account_type TEXT NOT NULL,
+  account_id INTEGER NOT NULL,
+  device TEXT,
+  ip TEXT,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  used INTEGER NOT NULL DEFAULT 0,
+  expires_at TIMESTAMPTZ NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS private_files (
+  id TEXT PRIMARY KEY,                      -- random UUID, never guessable
+  kind TEXT NOT NULL,                       -- prescription | insurance_card
+  owner_type TEXT NOT NULL,
+  owner_id INTEGER NOT NULL,
+  mime TEXT NOT NULL,
+  size INTEGER NOT NULL,
+  key_id TEXT NOT NULL,                     -- which encryption key (for rotation)
+  iv BYTEA NOT NULL,
+  auth_tag BYTEA NOT NULL,
+  ciphertext BYTEA NOT NULL,                -- AES-256-GCM, never stored in the clear
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  deleted_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_private_files_owner ON private_files (owner_type, owner_id);
+
+ALTER TABLE patients ADD COLUMN IF NOT EXISTS email_verified INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE patients ADD COLUMN IF NOT EXISTS failed_logins INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE patients ADD COLUMN IF NOT EXISTS first_failed_at TIMESTAMPTZ;
+ALTER TABLE patients ADD COLUMN IF NOT EXISTS locked_until TIMESTAMPTZ;
+ALTER TABLE patients ADD COLUMN IF NOT EXISTS totp_secret_enc TEXT;
+ALTER TABLE patients ADD COLUMN IF NOT EXISTS totp_enabled INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE patients ADD COLUMN IF NOT EXISTS totp_last_step BIGINT;  -- last authenticator time step used (no replays)
+ALTER TABLE patients ADD COLUMN IF NOT EXISTS backup_codes TEXT;
+ALTER TABLE patients ADD COLUMN IF NOT EXISTS password_weak INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE patients ADD COLUMN IF NOT EXISTS consent_version TEXT;
+ALTER TABLE patients ADD COLUMN IF NOT EXISTS consented_at TIMESTAMPTZ;
+ALTER TABLE pharmacies ADD COLUMN IF NOT EXISTS email_verified INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE pharmacies ADD COLUMN IF NOT EXISTS failed_logins INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE pharmacies ADD COLUMN IF NOT EXISTS first_failed_at TIMESTAMPTZ;
+ALTER TABLE pharmacies ADD COLUMN IF NOT EXISTS locked_until TIMESTAMPTZ;
+ALTER TABLE pharmacies ADD COLUMN IF NOT EXISTS totp_secret_enc TEXT;
+ALTER TABLE pharmacies ADD COLUMN IF NOT EXISTS totp_enabled INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE pharmacies ADD COLUMN IF NOT EXISTS totp_last_step BIGINT;  -- last authenticator time step used (no replays)
+ALTER TABLE pharmacies ADD COLUMN IF NOT EXISTS backup_codes TEXT;
+ALTER TABLE pharmacies ADD COLUMN IF NOT EXISTS password_weak INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE pharmacies ADD COLUMN IF NOT EXISTS consent_version TEXT;
+ALTER TABLE pharmacies ADD COLUMN IF NOT EXISTS consented_at TIMESTAMPTZ;
+ALTER TABLE admins ADD COLUMN IF NOT EXISTS email_verified INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE admins ADD COLUMN IF NOT EXISTS failed_logins INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE admins ADD COLUMN IF NOT EXISTS first_failed_at TIMESTAMPTZ;
+ALTER TABLE admins ADD COLUMN IF NOT EXISTS locked_until TIMESTAMPTZ;
+ALTER TABLE admins ADD COLUMN IF NOT EXISTS totp_secret_enc TEXT;
+ALTER TABLE admins ADD COLUMN IF NOT EXISTS totp_enabled INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE admins ADD COLUMN IF NOT EXISTS totp_last_step BIGINT;  -- last authenticator time step used (no replays)
+ALTER TABLE admins ADD COLUMN IF NOT EXISTS backup_codes TEXT;
+ALTER TABLE admins ADD COLUMN IF NOT EXISTS password_weak INTEGER NOT NULL DEFAULT 0;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_patients_email_unique ON patients (lower(email)) WHERE email IS NOT NULL;
+
+ALTER TABLE audit_log ADD COLUMN IF NOT EXISTS actor_type TEXT;
+ALTER TABLE audit_log ADD COLUMN IF NOT EXISTS actor_id INTEGER;
+ALTER TABLE audit_log ADD COLUMN IF NOT EXISTS ip TEXT;
+CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_log (created_at);
+
+-- Pharmacies and admins that existed before email verification keep working (one time only).
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM settings WHERE key = 'migration_email_verified_v1') THEN
+    UPDATE pharmacies SET email_verified = 1;
+    UPDATE admins SET email_verified = 1;
+    UPDATE audit_log SET actor_type = 'admin', actor_id = admin_id WHERE actor_type IS NULL AND admin_id IS NOT NULL;
+    INSERT INTO settings (key, value) VALUES ('migration_email_verified_v1', 'done');
+  END IF;
+END $$;
+
+-- Phase 2: prescriptions (the file itself lives encrypted in private_files).
+CREATE TABLE IF NOT EXISTS prescriptions (
+  id SERIAL PRIMARY KEY,
+  patient_id INTEGER NOT NULL REFERENCES patients(id),
+  file_id TEXT NOT NULL,
+  mime TEXT,
+  label TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  deleted_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_prescriptions_patient ON prescriptions (patient_id) WHERE deleted_at IS NULL;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS prescription_id INTEGER REFERENCES prescriptions(id);
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS rx_status TEXT NOT NULL DEFAULT 'none';  -- none | pending | checked | approved_without | rejected
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS rx_reason TEXT;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS rx_note TEXT;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS rx_checked_at TIMESTAMPTZ;
+
 -- Supabase exposes the public schema through its web API (PostgREST) to anyone
 -- holding the project's anon key. Only the MedFinder server should touch this
 -- data, so: row level security on with no policies (blocks the API roles), and

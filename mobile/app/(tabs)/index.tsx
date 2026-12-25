@@ -8,6 +8,7 @@ import { ErrorBox, Loading, Section, s } from '../../components/ui';
 import MedicineIcon from '../../components/MedicineIcon';
 import { CartBar, CategoryRail, MedicineTile, PharmacyCard } from '../../components/cards';
 import { ProfilePic } from '../../components/Photo';
+import PrescriptionEntry from '../../components/PrescriptionEntry';
 import { api, type MedicineSummary, type PharmacySummary, type StockLine } from '../../lib/api';
 import { useApi, useSession } from '../../lib/session';
 import { colors, font, money } from '../../lib/theme';
@@ -69,6 +70,7 @@ export default function HomeScreen() {
         </View>
 
         <View style={{ gap: 28, paddingTop: 20 }}>
+          <PrescriptionEntry />
           <CategoryRail />
 
           {features.health_assistant && (

@@ -29,7 +29,7 @@ const GREETING = (name: string): Msg => ({
 /** Chat with the AI health assistant. The conversation is kept on this phone. */
 export default function Assistant() {
   const router = useRouter();
-  const { patient, coords } = useSession();
+  const { patient, coords, config } = useSession();
   const key = `mf_assistant_${patient?.id ?? 'guest'}`;
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [text, setText] = useState('');
@@ -72,6 +72,14 @@ export default function Assistant() {
               For information only. It can't diagnose you or replace a doctor or pharmacist. In an emergency call <Text style={{ fontFamily: font.bold, color: colors.amberText }}>112</Text> or go to the nearest hospital.
             </Text>
           </View>
+          {config.aiTestMode && (
+            <View style={{ flexDirection: 'row', gap: 10, backgroundColor: colors.tint2, borderRadius: 16, padding: 12 }}>
+              <Ionicons name="information-circle-outline" size={18} color={colors.muted} style={{ marginTop: 1 }} />
+              <Text style={{ flex: 1, fontSize: 13, lineHeight: 18, color: colors.muted }}>
+                Test version: the AI provider may use these chats to improve its service. Don't type your name, phone number or other personal details.
+              </Text>
+            </View>
+          )}
 
           {msgs.map((m, i) => <Bubble key={i} m={m} onCard={(c) => router.push(c.type === 'medicine' ? `/medicine/${c.id}` : `/pharmacy/${c.id}`)} />)}
 

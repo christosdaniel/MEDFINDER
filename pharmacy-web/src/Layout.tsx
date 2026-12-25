@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { Badge, Icon, Logo, NotificationBell, Thumb, imageUrl, timeAgo } from '@medfinder/web-shared';
+import { Badge, Button, Icon, Logo, NotificationBell, Thumb, imageUrl, timeAgo } from '@medfinder/web-shared';
 import { api } from './api';
 import { useAuth } from './auth';
 
@@ -8,6 +8,8 @@ const TITLES: Record<string, string> = {
   '/': 'Dashboard', '/orders': 'Orders', '/stock': 'Stock & prices', '/stock/import': 'Import & link your database',
   '/subscription': 'Subscription', '/profile': 'Pharmacy profile',
 };
+
+const SITE = 'https://christosdaniel.github.io/MEDFINDER';
 
 export default function Layout() {
   const { pharmacy, signOut, refresh, announcements } = useAuth();
@@ -68,6 +70,12 @@ export default function Layout() {
         </header>
         <div className="content">
           <StatusBanner />
+          {pharmacy?.consentNeeded && (
+            <div className="banner amber" role="status" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
+              <span>We've updated our <a href={`${SITE}/privacy.html`} target="_blank" rel="noreferrer">Privacy Policy</a> and <a href={`${SITE}/terms.html`} target="_blank" rel="noreferrer">Terms</a>. Please read them and accept to continue.</span>
+              <Button small onClick={() => api.get('/config').then((c) => api.post('/pharmacy/privacy/accept', { version: c.policyVersion })).then(refresh).catch((e) => alert(e.message))}>I accept</Button>
+            </div>
+          )}
           {announcements.map((a) => (
             <div key={a.id} className="banner green"><Icon name="megaphone" /><div><strong>{a.title}</strong><p className="small">{a.body}</p></div></div>
           ))}

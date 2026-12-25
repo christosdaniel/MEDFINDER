@@ -1,71 +1,102 @@
 # MedFinder architecture
 
-```
- Patient mobile app (Expo)          Pharmacy web app (React)        Admin console (React)
-          │                                   │                               │
-          └──────────── HTTPS / JSON ─────────┼───────────────────────────────┘
-                                              ▼
-                                MedFinder API (Express, Node 22)
-                                              │
-                              PostgreSQL (Supabase; PGlite locally)
-                                              ▲
-                Stock Sync agent ── X-Sync-Key ┘   (runs on the pharmacy's PC,
-                                                    uploads Excel/CSV/Access file)
-```
-
-## API areas (`backend/src/routes`)
-
-| Prefix | File | Auth | Purpose |
-|---|---|---|---|
-| `/api/config`, `/api/home`, `/api/medicines/*`, `/api/pharmacies/*` | `public.js` | none (optional patient token) | App config & feature switches, home feed, medicine search & comparison, pharmacy directory and stock |
-| `/api/patient/*` | `patient.js` | patient JWT (90 days) | Sign-up + OTP, login, profile, orders, notifications, restock alerts, favourites, complaints |
-| `/api/pharmacy/*` | `pharmacy.js` | pharmacy JWT (30 days) | Registration, profile & location, inventory, file import, sync key, orders, subscription |
-| `/api/admin/*` | `admin.js` | admin JWT (12 hours) | Verification, patients, orders, complaints, feature switches, announcements, catalogue, settings, audit |
-| `/api/sync/*` | `sync.js` | `X-Sync-Key` header | Stock Sync agent uploads |
-
-Only pharmacies that are **approved** and whose subscription has **not expired** are visible to patients.
-
-## Data model (`backend/src/db.js`)
-
-- `patients`, `otp_codes`: patient accounts (bcrypt passwords, verified phone).
-- `pharmacies`: details, location (lat/lng), bio, hours, delivery, approval status, subscription, sync key.
-- `medicines`: shared catalogue (name + strength, unique ignoring case). Grows as pharmacies add stock.
-- `inventory`: price, quantity and low-stock threshold per pharmacy per medicine.
-- `orders`, `order_items`, `order_events`: orders with price snapshot and status timeline.
-- `notifications`: in-app notifications for patients, pharmacies and admins.
-- `restock_alerts`, `recent_searches`, `favorites`, `complaints`.
-- `subscription_payments`, `import_logs`.
-- `feature_flags`, `announcements`, `settings`, `audit_log`: admin controls.
-
-## Order lifecycle
+MedFinder is a **modular monolith**: one API server and one database, split inside into
+modules with clear boundaries. It is simple to run on one free Render service, and any
+module can later move to its own service without rewriting the others.
 
 ```
-pending ──accept──▶ accepted ──▶ preparing ──▶ ready (pickup) ──────────▶ completed
-   │                   │             │       └▶ out_for_delivery ───────▶ completed
-   └─decline─▶ rejected└─cancel──────┴─▶ cancelled
-patient can cancel while pending/accepted
+patient app (Expo)  ─┐
+pharmacy portal    ─┼──HTTPS──▶  Express API (Render)  ──▶  Postgres (Supabase)
+admin console      ─┘                │
+                                     ├──▶ Brevo (email codes)
+                                     ├──▶ Gemini / Claude (health assistant)
+                                     └──▶ Expo push, Wikimedia photos
 ```
 
-Stock is deducted when the pharmacy **accepts** (so it can't be sold twice) and returned if the order is cancelled afterwards. Every change notifies the patient.
+## Code layout (`backend/src`)
 
-## Stock import
+| Folder | What lives there | Depends on |
+|---|---|---|
+| `core/` | Cross-cutting helpers with no business rules: `crypto.js` (AES-256-GCM, hashes, random tokens), `events.js` (in-process event bus) | nothing |
+| `adapters/` | Outside services behind small interfaces: `email/` (Brevo, SMTP, console), `sms/` (console until a provider is chosen) | `core`, config |
+| `modules/<name>/` | One business capability each: `identity`, `audit`, `files`, `privacy`, `prescriptions` | `core`, `adapters`, other modules' public `index.js` only |
+| `routes/` | Older feature routers (catalogue, orders, stock, admin screens) not yet moved into modules | modules, `lib` |
+| `lib/` | Older shared helpers (images, notifications, stock import, assistant) | `db` |
+| `app.js` | **Composition root**: builds the Express app, mounts routers, wires the audit subscribers | everything |
+| `schema.js` | The database schema, applied at every start (idempotent) | — |
 
-`backend/src/lib/stockImport.js` reads `.xlsx` (ExcelJS), `.csv` (csv-parse) and `.mdb/.accdb` (mdb-reader), detects the name / strength / price / quantity columns from common header names, splits "Paracetamol 500mg" into name + strength when there is no strength column, and upserts inventory in a transaction. `replace` mode zeroes items missing from the file. After every update, waiting restock alerts fire and low-stock notifications are sent.
+Inside a module the files follow the same layers:
 
-## How the apps "remember" users
+```
+modules/identity/
+  identity.repository.js   data access only (SQL), no rules
+  codes.service.js         business rules (Strategy: email or SMS channel)
+  sessions.service.js
+  lockout.service.js
+  totp.service.js
+  passwords.js             password policy + hashing
+  login.js                 shared login steps used by all roles
+  patient-auth.routes.js   HTTP: validate input, call services, shape the response
+  pharmacy-auth.routes.js
+  admin-auth.routes.js
+  security.routes.js
+  index.js                 wires real dependencies (repo, email adapter, bus) and exports the module's API
+```
 
-- Mobile: JWT stored in `expo-secure-store`; on launch the app calls `/patient/me` and goes straight to Home. The last phone number is saved to pre-fill login.
-- Web apps: JWT stored in `localStorage`; a 401 response signs the user out.
+Rule: **routes → services → repositories → db**. Routes never write SQL for a module's
+own tables; services never read `req`/`res`.
 
-## Database
+## Design patterns in use
 
-PostgreSQL. Production uses Supabase (`DATABASE_URL`); local development and tests use PGlite, an embedded Postgres, so the same SQL runs everywhere. The schema (`backend/src/schema.js`) is applied on start and is idempotent. Row level security is enabled with no policies and the Supabase API roles have no privileges, so only the API (connecting as the database owner) can read the data.
+| Pattern | Where | Why |
+|---|---|---|
+| Repository | `identity.repository.js`, `files.repository.js`, `audit.repository.js` | Keeps SQL in one place; services can be tested with fakes |
+| Adapter | `adapters/email/{brevo,smtp,console}.js` | Swap email/SMS providers by setting an environment variable |
+| Strategy | `codes.service.js` channel (email/SMS); `files/policies.js` per file kind | Add SMS codes, or a new document type, without touching callers |
+| Observer (event bus) | `core/events.js`; services `emit('auth.login', …)`; `audit.subscribers.js` listens | Auditing (and later notifications) without coupling services to the log |
+| Dependency injection | `createCodeService({ repo, email, sms, config, bus })` etc.; wired in each module's `index.js` and `app.js` | Tests pass fakes; production passes real adapters |
+| Factory | `createEmailSender(config)` picks the adapter | One place decides which provider is live |
+| Facade | `modules/identity/index.js` exports `identity` | Other code uses one object, not the module's internals |
 
-## Automatic medicine photos
+## Principles
 
-`backend/src/lib/photoLookup.js`. When a medicine without a picture is added (manually, by file import or by the sync agent), or on server start, it is queued. A background worker searches Wikimedia Commons slowly (one request every few seconds, honouring 429/Retry-After) and keeps only:
-- real photos (JPEG/PNG/WebP, at least 300px wide; no diagrams, molecules, illustrations),
-- whose title or description contains the medicine name (with a few synonyms, e.g. paracetamol/acetaminophen), not combination products,
-- with a reusable licence (CC0, public domain, CC BY, CC BY-SA).
+- **Single responsibility**: each service does one job (codes, sessions, lockout, TOTP).
+- **Open/closed**: new email providers, file kinds and code channels are added as new
+  adapters/strategies.
+- **Dependency inversion**: services depend on interfaces they are given (`email.send`,
+  `repo.insert…`), not on concrete providers.
+- **Fail closed**: unknown file policy → deny; missing encryption key → refuse to store;
+  missing email sender in production → refuse to send codes (503) rather than show them.
+- **Least privilege**: a pharmacy sees a patient's details only on that patient's order;
+  "not found" is returned for both missing and forbidden private files.
 
-Only confident matches are attached automatically; pharmacies and admins can browse all suggestions and pick one. Imported photos store author, licence and source, and the apps show a credit line, as those licences require. Admins can switch the feature off (*App control → Automatic medicine photos*).
+## Security model
+
+| Concern | How |
+|---|---|
+| Sign-up / reset codes | 6 digits, hashed, 10-minute expiry, 5 tries, 5 per hour per address; emailed via Brevo; never returned by a production server |
+| Passwords | bcrypt cost 12; ≥ 8 characters with letters and digits; not in a 2000-word common list; can't contain your phone or email name |
+| Brute force | per-account lockout (5 wrong in 15 min → 15 min), per-IP rate limits, identical "wrong … or password" message |
+| Sessions | random session id inside the JWT; row in `sessions` decides validity (sliding: patient 60 d, pharmacy 30 d, admin 12 h); revocable per device or all at once |
+| Two-step login | optional TOTP (RFC 6238) for every role, 10 one-time backup codes, 5-minute single-use login challenge |
+| Private files | type checked from bytes; photos re-encoded without EXIF; AES-256-GCM with `DATA_ENCRYPTION_KEY`; `Cache-Control: no-store`; every view audited |
+| Transport & headers | HTTPS; `helmet` (strict CSP for the API, frame-ancestors none, nosniff); CORS allow-list; production refuses `*` and short `JWT_SECRET` |
+| Audit | sign-ins, failures, lockouts, 2FA changes, password changes, file uploads/views, admin resets; never codes, passwords or file contents; kept 12 months |
+| Privacy | consent version stored; data export; full deletion; retention job every 6 hours |
+
+## Migration status
+
+New work goes into `modules/`. Older routers move over when they are next changed.
+
+| Area | Status |
+|---|---|
+| Sign-up, sign-in, codes, sessions, 2FA | `modules/identity` |
+| Security log | `modules/audit` |
+| Encrypted documents | `modules/files` (used by prescriptions; insurance next) |
+| Prescriptions: saved files, pharmacy comparison, AI reading (paid plan only), pharmacist decision | `modules/prescriptions` (`reader.js` is a Strategy: AI or none) |
+| Export, consent, deletion, retention | `modules/privacy` |
+| Catalogue, search, pharmacies | `routes/public.js` (to move) |
+| Orders | `routes/patient.js`, `routes/pharmacy.js`, `routes/orders-common.js` (order rules stay here; the prescription decision lives in `modules/prescriptions/decision.js`) |
+| Stock import and sync agent | `routes/pharmacy.js`, `routes/sync.js`, `lib/stockImport.js` |
+| Admin screens | `routes/admin.js` |
+| Health assistant | `lib/assistant.js` |

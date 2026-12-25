@@ -4,7 +4,13 @@ import { Router } from 'express';
 import multer from 'multer';
 import crypto from 'node:crypto';
 import { db, tx, getSetting } from '../db.js';
-import { signToken, hashPassword, checkPassword, requireAuth, rateLimit } from '../lib/auth.js';
+import { decidePrescription } from '../modules/prescriptions/decision.js';
+import { pharmacyAuthRoutes } from '../modules/identity/pharmacy-auth.routes.js';
+import { securityRoutes } from '../modules/identity/security.routes.js';
+import { changePassword } from '../modules/identity/login.js';
+import { POLICY_VERSION } from '../modules/privacy/policy-version.js';
+import { privacyRoutes } from '../modules/privacy/privacy.routes.js';
+import { hashPassword, checkPassword, requireAuth, rateLimit } from '../lib/auth.js';
 import { validate, normalizePhone, PHONE_RE, EMAIL_RE, bad, notFound, forbidden, HttpError } from '../lib/http.js';
 import { notify, fireRestockAlerts, lowStockCheck } from '../lib/notify.js';
 import { readStockFile, detectMapping, normaliseRows, applyStock, upsertMedicine, COLUMN_ALIASES } from '../lib/stockImport.js';
@@ -20,6 +26,10 @@ const flag = async (key) => !!(await db.get('SELECT enabled FROM feature_flags W
 
 export function pharmacyProfile(p) {
   return {
+    emailVerified: !!p.email_verified,
+    twoFactor: !!p.totp_enabled,
+    passwordWeak: !!p.password_weak,
+    consentNeeded: (p.consent_version ?? null) !== POLICY_VERSION,
     id: p.id,
     name: p.name,
     ownerName: p.owner_name,
@@ -77,42 +87,40 @@ const columnMap = {
 };
 
 // ---------- Auth ----------
-r.post('/auth/register', rateLimit({ max: 10 }), async (req, res) => {
-  const body = { ...req.body, phone: normalizePhone(req.body?.phone), whatsapp: normalizePhone(req.body?.whatsapp) || undefined };
-  const v = validate(body, {
-    ...profileRules,
-    name: { required: true, max: 120 },
-    ownerName: { required: true, max: 120 },
-    email: { required: true, pattern: EMAIL_RE, message: 'must be a valid email' },
-    phone: { required: true, pattern: PHONE_RE, message: 'must be a valid phone number' },
-    password: { required: true, min: 8, max: 100 },
-    licenseNumber: { required: true, max: 60 },
-    address: { required: true, max: 300 },
-  });
-  const email = v.email.toLowerCase();
-  if ((await db.get('SELECT id FROM pharmacies WHERE email = ?', email))) throw new HttpError(409, 'A pharmacy with this email already exists. Please log in.');
-  const trialDays = Number(await getSetting('trial_days') || 30);
-  const fields = Object.keys(columnMap).filter((k) => v[k] !== undefined);
-  const id = Number((await db.get(`INSERT INTO pharmacies (email, password_hash, subscription_expires_at, sync_key, ${fields.map((k) => columnMap[k]).join(', ')})
-      VALUES (?, ?, now() + ?::interval, ?, ${fields.map(() => '?').join(', ')}) RETURNING id`, email, await hashPassword(v.password), `${trialDays} days`, `mfsync_${crypto.randomBytes(24).toString('hex')}`,
-      ...fields.map((k) => (typeof v[k] === 'boolean' ? (v[k] ? 1 : 0) : v[k])))).id);
-  // Let every admin know there is a new request to review.
-  for (const a of (await db.all('SELECT id FROM admins'))) {
-    await notify('admin', a.id, 'pharmacy_request', 'New pharmacy request', `${v.name} (${v.area || v.city || 'Ghana'}) is waiting for approval.`, { pharmacyId: id });
-  }
-  const p = (await db.get('SELECT * FROM pharmacies WHERE id = ?', id));
-  res.status(201).json({ token: signToken('pharmacy', id), pharmacy: pharmacyProfile(p) });
-});
+const registrationRules = {
+  ...profileRules,
+  name: { required: true, max: 120 },
+  ownerName: { required: true, max: 120 },
+  email: { required: true, pattern: EMAIL_RE, message: 'must be a valid email' },
+  phone: { required: true, pattern: PHONE_RE, message: 'must be a valid phone number' },
+  password: { required: true, max: 100 },
+  licenseNumber: { required: true, max: 60 },
+  address: { required: true, max: 300 },
+};
 
-r.post('/auth/login', rateLimit({ max: 10 }), async (req, res) => {
-  const v = validate(req.body, { email: { required: true }, password: { required: true } });
-  const p = (await db.get('SELECT * FROM pharmacies WHERE email = ?', v.email.toLowerCase()));
-  if (!p || !(await checkPassword(v.password, p.password_hash))) throw new HttpError(401, 'Wrong email or password');
-  res.json({ token: signToken('pharmacy', p.id), pharmacy: pharmacyProfile(p) });
-});
+// ---------- Auth (sign-up, sign-in, codes, 2FA) lives in the identity module ----------
+r.use('/auth', pharmacyAuthRoutes({
+  pharmacyProfile,
+  validateRegistration: (b) => validate({ ...b, phone: normalizePhone(b?.phone), whatsapp: normalizePhone(b?.whatsapp) || undefined }, registrationRules),
+  async createPharmacy(v, passwordHash) {
+    const trialDays = Number(await getSetting('trial_days') || 30);
+    const fields = Object.keys(columnMap).filter((k) => v[k] !== undefined);
+    return Number((await db.get(`INSERT INTO pharmacies (email, password_hash, subscription_expires_at, sync_key, consent_version, consented_at, ${fields.map((k) => columnMap[k]).join(', ')})
+        VALUES (?, ?, now() + ?::interval, ?, ?, now(), ${fields.map(() => '?').join(', ')}) RETURNING id`, v.email, passwordHash, `${trialDays} days`, `mfsync_${crypto.randomBytes(24).toString('hex')}`, POLICY_VERSION,
+        ...fields.map((k) => (typeof v[k] === 'boolean' ? (v[k] ? 1 : 0) : v[k])))).id);
+  },
+  // Let every admin know there is a new request to review, once the email is confirmed.
+  async onVerified(p) {
+    for (const a of (await db.all('SELECT id FROM admins'))) {
+      await notify('admin', a.id, 'pharmacy_request', 'New pharmacy request', `${p.name} (${p.area || p.city || 'Ghana'}) is waiting for approval.`, { pharmacyId: p.id });
+    }
+  },
+}));
 
 // ---------- Signed-in pharmacy ----------
 r.use(requireAuth('pharmacy'));
+r.use('/security', securityRoutes('pharmacy'));
+r.use('/privacy', privacyRoutes('pharmacy'));
 
 const me = async (req) => {
   const p = (await db.get('SELECT * FROM pharmacies WHERE id = ?', req.user.id));
@@ -188,11 +196,8 @@ r.delete('/me/cover', async (req, res) => {
   res.json({ pharmacy: pharmacyProfile(await me(req)) });
 });
 
-r.post('/me/password', async (req, res) => {
-  const v = validate(req.body, { currentPassword: { required: true }, newPassword: { required: true, min: 8, max: 100 } });
-  const p = await me(req);
-  if (!(await checkPassword(v.currentPassword, p.password_hash))) throw bad('Current password is incorrect');
-  (await db.run('UPDATE pharmacies SET password_hash = ? WHERE id = ?', await hashPassword(v.newPassword), p.id));
+r.post('/me/password', rateLimit({ max: 10, windowMs: 15 * 60_000 }), async (req, res) => {
+  await changePassword('pharmacy', req, req.body?.currentPassword, req.body?.newPassword);
   res.json({ ok: true });
 });
 
@@ -425,6 +430,7 @@ r.post('/orders/:id/status', async (req, res) => {
   const o = await loadOrder(Number(req.params.id));
   if (!o || o.pharmacy_id !== req.user.id) throw notFound('Order not found');
   const v = validate(req.body, { status: { required: true }, note: { max: 500 } });
+  if (v.status === 'accepted' && o.rx_status === 'pending') throw bad('Record your prescription decision first');
   if (!nextStatuses(o).includes(v.status)) throw bad(`Cannot change from "${ORDER_STATUS_TEXT[o.status]}" to "${ORDER_STATUS_TEXT[v.status] || v.status}"`);
   await tx(async () => {
     if (v.status === 'accepted') {
@@ -445,6 +451,15 @@ r.post('/orders/:id/status', async (req, res) => {
   if (v.status === 'accepted') await lowStockCheck(o.pharmacy_id, o.items.map((i) => i.medicine_id));
   const [title, body] = PATIENT_MESSAGES[v.status](o, v.note);
   await notify('patient', o.patient_id, 'order', title, body, { orderId: o.id, status: v.status });
+  res.json({ order: serializeOrder(await loadOrder(o.id), { forPharmacy: true }) });
+});
+
+// The pharmacist's prescription decision, required before accepting an order with a prescription medicine.
+r.post('/orders/:id/prescription', async (req, res) => {
+  await requireApproved(req);
+  const o = await loadOrder(Number(req.params.id));
+  if (!o || o.pharmacy_id !== req.user.id) throw notFound('Order not found');
+  await decidePrescription(o, req.body || {}, { pharmacyId: req.user.id, ip: req.ip });
   res.json({ order: serializeOrder(await loadOrder(o.id), { forPharmacy: true }) });
 });
 

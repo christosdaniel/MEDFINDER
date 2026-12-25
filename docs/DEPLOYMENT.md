@@ -61,8 +61,47 @@ npm start -w backend
 
 - Put it behind HTTPS (Caddy / Nginx / the platform's TLS).
 - Backups: Supabase takes daily backups of the database (Project → Database → Backups).
-- In production the OTP code is **not** returned in responses. Implement your SMS provider in `backend/src/lib/sms.js` (e.g. Hubtel, Arkesel, mNotify, Twilio) and set `SMS_PROVIDER`.
+- In production sign-up and reset codes are **never** returned in responses; they are emailed (see "Email codes and encryption" below). SMS codes can be added later as an adapter in `backend/src/adapters/sms/`.
 - Subscription payments are recorded by `POST /api/pharmacy/subscription/pay`. For real payments, call your provider (e.g. Paystack, Hubtel MoMo) and record the payment from its verified webhook.
+
+### Email codes and encryption (required before launch)
+
+Sign-up, sign-in and password-reset codes are emailed. Private documents (prescriptions,
+insurance cards) are encrypted with your own key. Set these in Render → your service →
+**Environment** *before* switching off on-screen codes, so sign-up never breaks.
+
+1. **Brevo account** (free plan: 300 emails a day): sign up at brevo.com.
+   - *Senders, domains, IPs* → **Senders** → add and verify the address codes come from
+     (for example `no-reply@yourdomain.com`). Verifying your domain (SPF/DKIM) keeps
+     codes out of spam.
+   - *SMTP & API* → **API keys** → *Generate a new API key*. Copy it once; don't paste it
+     anywhere else.
+2. In Render add:
+
+   | Key | Value |
+   |---|---|
+   | `EMAIL_PROVIDER` | `brevo` |
+   | `BREVO_API_KEY` | the key from step 1 |
+   | `EMAIL_FROM` | `MedFinder <no-reply@yourdomain.com>` (the verified sender) |
+   | `DATA_ENCRYPTION_KEY` | 32 random bytes, base64. Generate on your computer: `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"` |
+
+   Keep a copy of `DATA_ENCRYPTION_KEY` in a password manager: if it is lost, stored
+   documents can't be opened. Never change it once documents exist.
+3. Save and let Render redeploy. `https://<your-api>/api/health` shows `"codes":"email"`.
+4. Set `EXPOSE_DEV_OTP` to `false` (production ignores it anyway; this keeps the setting honest).
+5. Sign up once with a real email address to check the code arrives, then delete that test account.
+
+Optional:
+- **SMTP instead of Brevo's API**: `EMAIL_PROVIDER=smtp`, `SMTP_HOST`, `SMTP_PORT`,
+  `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM`.
+- **`AI_NO_TRAINING=true`**: set only after moving the Health Assistant to a paid AI plan
+  whose terms say prompts aren't used for training. It removes the app's "test version"
+  notice.
+- **`SITE_URL`**: where the privacy policy and terms are published (defaults to the
+  GitHub Pages site).
+
+Before launch also: change the admin password from the seeded one, turn on two-step
+login for every admin, and remove or change the public demo accounts.
 
 ## 2. Web apps
 

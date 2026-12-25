@@ -44,7 +44,7 @@ export function getClient() {
   return claude;
 }
 export function setClient(c) { claude = c; }
-function getGemini() {
+export function getGemini() {
   // One retry and a 60 s limit per try, so the patient isn't left waiting, then move on to a backup model.
   if (!gemini && process.env.GEMINI_API_KEY) {
     gemini = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY, httpOptions: { timeout: 60_000, retryOptions: { attempts: 2, initialDelay: 1, maxDelay: 2 } } });

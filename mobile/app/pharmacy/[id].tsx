@@ -51,7 +51,7 @@ export default function PharmacyScreen() {
     Linking.openURL(url).catch(() => Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${dest}`));
   };
   const add = (line: StockLine) => {
-    const go = () => addToCart(p, { medicineId: line.medicine.id, name: line.medicine.name, strength: line.medicine.strength, price: line.price, imageId: line.imageId });
+    const go = () => addToCart(p, { medicineId: line.medicine.id, name: line.medicine.name, strength: line.medicine.strength, price: line.price, imageId: line.imageId, requiresPrescription: !!line.medicine.requiresPrescription });
     if (cart && cart.pharmacy.id !== p.id) confirmBox('Start a new cart?', `Your cart has items from ${cart.pharmacy.name}. Orders are placed with one pharmacy at a time.`, go);
     else go();
   };

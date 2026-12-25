@@ -26,7 +26,9 @@ export default function EditProfile() {
     try {
       const r = await api.patch('/patient/me', { ...f, email: f.email || undefined, age: f.age || undefined, address: f.address || undefined });
       setPatient(r.patient);
-      router.back();
+      // A new email must be confirmed: the server has emailed a code to it.
+      if (r.emailCodeSentTo) router.replace({ pathname: '/(auth)/verify', params: { email: r.patient.email, sentTo: r.emailCodeSentTo } });
+      else router.back();
     } catch (e: any) { setError(e.message); } finally { setBusy(false); }
   };
   const changePw = async () => {

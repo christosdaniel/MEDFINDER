@@ -16,6 +16,7 @@ import Complaints from './pages/Complaints';
 import AppControl from './pages/AppControl';
 import Medicines from './pages/Medicines';
 import Settings from './pages/Settings';
+import Audit from './pages/Audit';
 
 function App() {
   const { admin, ready } = useAuth();
@@ -33,6 +34,7 @@ function App() {
         <Route path="app-control" element={<AppControl />} />
         <Route path="medicines" element={<Medicines />} />
         <Route path="settings" element={<Settings />} />
+        <Route path="audit" element={<Audit />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

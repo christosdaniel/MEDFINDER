@@ -1,6 +1,7 @@
 // Public endpoints used by the patient app (and anyone browsing):
 // app config, home feed, medicine search, pharmacy directory.
 import { Router } from 'express';
+import { POLICY_VERSION } from '../modules/privacy/policy-version.js';
 import jwt from 'jsonwebtoken';
 import { db, getSetting } from '../db.js';
 import { config } from '../config.js';
@@ -82,6 +83,11 @@ r.get('/config', async (req, res) => {
     // The health assistant also needs an AI key on the server (Claude or Gemini), so the app hides it until both are set.
     features: Object.fromEntries(flags.map((f) => [f.key, !!f.enabled && (f.key !== 'health_assistant' || !!process.env.ANTHROPIC_API_KEY || !!process.env.GEMINI_API_KEY)])),
     announcements,
+    // Shown in the app: while the free AI tier is used, prompts may be used by the provider to improve its models.
+    aiTestMode: !config.aiNoTraining && !!(process.env.ANTHROPIC_API_KEY || process.env.GEMINI_API_KEY),
+    policyVersion: POLICY_VERSION,
+    privacyUrl: `${config.siteUrl}/privacy.html`,
+    termsUrl: `${config.siteUrl}/terms.html`,
     settings: {
       supportPhone: await getSetting('support_phone'),
       minAppVersion: await getSetting('min_app_version'),

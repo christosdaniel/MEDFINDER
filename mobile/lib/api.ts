@@ -63,11 +63,19 @@ async function request<T = any>(method: string, path: string, body?: unknown): P
 /** URL of a stored picture (pharmacy logo, patient photo, medicine photo). */
 export const imageUrl = (id?: number | null) => (id ? `${API_URL}/images/${id}` : null);
 
-/** Upload a picked photo. On phones we send the file URI; on the web build, the File itself. */
-async function uploadImage<T = any>(path: string, asset: { uri: string; file?: File | null; mimeType?: string | null; fileName?: string | null }): Promise<T> {
+/** Address of a private file (prescription); send the login token with it (see PrivateImage). */
+export const privateFileUrl = (id: string) => `${API_URL}/files/${id}`;
+
+/**
+ * Upload a picked photo or document. On phones we send the file URI; on the web build, the File itself.
+ * `field` is the form field the server expects ('image' for pictures, 'file' for private files).
+ */
+async function uploadImage<T = any>(path: string, asset: { uri: string; file?: File | null; mimeType?: string | null; fileName?: string | null; name?: string | null },
+  field = 'image', extra: Record<string, string> = {}): Promise<T> {
   const fd = new FormData();
-  if (asset.file) fd.append('image', asset.file);
-  else fd.append('image', { uri: asset.uri, name: asset.fileName || 'photo.jpg', type: asset.mimeType || 'image/jpeg' } as any);
+  if (asset.file) fd.append(field, asset.file);
+  else fd.append(field, { uri: asset.uri, name: asset.fileName || asset.name || 'photo.jpg', type: asset.mimeType || 'image/jpeg' } as any);
+  for (const [k, v] of Object.entries(extra)) fd.append(k, v);
   await loaded;
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (token) headers.Authorization = `Bearer ${token}`;
@@ -92,6 +100,7 @@ export const api = {
 export type Patient = {
   id: number; firstName: string; lastName: string; phone: string; email: string | null; age: number | null;
   address: string | null; lat: number | null; lng: number | null; phoneVerified: boolean; createdAt: string; avatarImageId: number | null;
+  emailVerified?: boolean; emailMissing?: boolean; passwordWeak?: boolean; twoFactor?: boolean; consentNeeded?: boolean;
   preferences?: Partial<import('./prefs').Prefs>;
 };
 export type SavedAddress = { id: number; label: string; address: string; lat: number | null; lng: number | null; isDefault: boolean };
@@ -107,11 +116,21 @@ export type MedicineSummary = {
 export type StockLine = {
   inventoryId: number; medicine: MedicineSummary; price: number; stock: 'Available' | 'Low stock' | 'Out of stock'; updatedAt?: string; imageId?: number | null; imageCredit?: string | null;
 };
+/** A saved prescription (the file is private: open it with <PrivateImage> or privateFileUrl). */
+export type Rx = { id: number; fileId: string; mime: string; label: string | null; createdAt: string };
+export type OrderRx = { status: 'none' | 'pending' | 'checked' | 'approved_without' | 'rejected'; reason: string | null; reasonText: string | null; checkedAt: string | null; fileId: string | null; mime: string | null; deleted: boolean };
+export type MatchLine = { medicineId: number; name: string; strength: string; requiresPrescription: boolean; price: number | null; quantity: number; available: boolean; short: boolean };
+export type Match = {
+  pharmacy: { id: number; name: string; area: string | null; city: string; logoImageId: number | null; offersDelivery: boolean; deliveryFee: number };
+  distanceKm: number | null; hasAll: boolean; missing: number; total: number; lines: MatchLine[];
+};
+
 export type Order = {
   id: number; code: string; status: string; statusText: string; method: 'pickup' | 'delivery'; deliveryAddress: string | null;
   paymentMethod: string; paymentStatus: string; subtotal: number; deliveryFee: number; total: number; note: string | null; pharmacyNote: string | null;
   createdAt: string; updatedAt: string; canCancel: boolean;
-  items: { medicineId: number; name: string; strength: string; unitPrice: number; quantity: number; imageId?: number | null }[];
+  items: { medicineId: number; name: string; strength: string; unitPrice: number; quantity: number; imageId?: number | null; requiresPrescription?: boolean }[];
+  rx?: OrderRx;
   timeline: { status: string; statusText: string; note: string | null; at: string }[];
   pharmacy: { id: number; name: string; phone: string; address: string; area: string | null; lat: number | null; lng: number | null; logoImageId?: number | null };
 };

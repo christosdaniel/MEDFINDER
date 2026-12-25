@@ -1,0 +1,29 @@
+name: Backend tests
+
+on:
+  push:
+    paths: ['backend/**', 'package-lock.json', '.github/workflows/backend-ci.yml']
+  pull_request:
+    paths: ['backend/**', 'package-lock.json', '.github/workflows/backend-ci.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test -w backend
+      # Fails on critical problems. High ones are listed as warnings: today's only one is in
+      # exceljs → unzipper (zip extraction to disk), a code path MedFinder never calls
+      # (stock import uses exceljs' JSZip reader on an in-memory buffer). Re-check on upgrades.
+      - name: Check dependencies for critical problems
+        run: npm audit --omit=dev --audit-level=critical -w backend
+      - name: List high-severity advisories (warning only)
+        run: npm audit --omit=dev --audit-level=high -w backend || echo "::warning::npm audit found high-severity advisories; check they are not reachable"

@@ -2,7 +2,13 @@
 // complaints, switch features on/off for both apps, announcements, settings.
 import { Router } from 'express';
 import { db } from '../db.js';
-import { signToken, hashPassword, checkPassword, requireAuth, rateLimit } from '../lib/auth.js';
+import { auditRoutes } from '../modules/audit/audit.routes.js';
+import { createAuditRepo } from '../modules/audit/audit.repository.js';
+import { adminAuthRoutes } from '../modules/identity/admin-auth.routes.js';
+import { securityRoutes } from '../modules/identity/security.routes.js';
+import { changePassword } from '../modules/identity/login.js';
+import { checkPasswordPolicy } from '../modules/identity/passwords.js';
+import { hashPassword, checkPassword, requireAuth, rateLimit } from '../lib/auth.js';
 import { validate, EMAIL_RE, bad, notFound, HttpError } from '../lib/http.js';
 import { notify } from '../lib/notify.js';
 import { pharmacyProfile } from './pharmacy.js';
@@ -13,22 +19,19 @@ import { suggestPhotos, importPhoto, enqueuePhotoLookup, lookupStatus, creditTex
 
 const r = Router();
 
+const auditRepo = createAuditRepo(db);
 async function audit(req, action, target, details) {
-  (await db.run('INSERT INTO audit_log (admin_id, action, target, details) VALUES (?, ?, ?, ?)', req.user.id, action, target ?? null, details ? JSON.stringify(details) : null));
+  await auditRepo.insert({ actorType: 'admin', actorId: req.user.id, action, target, details, ip: req.ip });
 }
 
-r.post('/auth/login', rateLimit({ max: 10 }), async (req, res) => {
-  const v = validate(req.body, { email: { required: true }, password: { required: true } });
-  const a = (await db.get('SELECT * FROM admins WHERE email = ?', v.email.toLowerCase()));
-  if (!a || !(await checkPassword(v.password, a.password_hash))) throw new HttpError(401, 'Wrong email or password');
-  res.json({ token: signToken('admin', a.id), admin: { id: a.id, name: a.name, email: a.email } });
-});
+r.use('/auth', adminAuthRoutes());
 
 r.use(requireAuth('admin'));
+r.use('/security', securityRoutes('admin'));
 
 r.get('/me', async (req, res) => {
-  const a = (await db.get('SELECT id, name, email FROM admins WHERE id = ?', req.user.id));
-  res.json({ admin: a });
+  const a = (await db.get('SELECT id, name, email, totp_enabled FROM admins WHERE id = ?', req.user.id));
+  res.json({ admin: { id: a.id, name: a.name, email: a.email, twoFactor: !!a.totp_enabled } });
 });
 
 r.get('/stats', async (_req, res) => {
@@ -289,24 +292,22 @@ r.get('/medicines/photo-status', async (_req, res) => {
 });
 
 // ---------- Admin users & audit ----------
-r.get('/admins', async (_req, res) => res.json({ admins: (await db.all('SELECT id, name, email, created_at AS "createdAt" FROM admins')) }));
+r.get('/admins', async (_req, res) => res.json({ admins: (await db.all('SELECT id, name, email, totp_enabled = 1 AS "twoFactor", created_at AS "createdAt" FROM admins ORDER BY id')) }));
 r.post('/admins', async (req, res) => {
-  const v = validate(req.body, { name: { required: true, max: 80 }, email: { required: true, pattern: EMAIL_RE, message: 'must be a valid email' }, password: { required: true, min: 8 } });
+  const v = validate({ ...req.body, email: String(req.body?.email ?? '').trim().toLowerCase() || undefined },
+    { name: { required: true, max: 80 }, email: { required: true, pattern: EMAIL_RE, message: 'must be a valid email' }, password: { required: true, max: 100 } });
+  const problem = checkPasswordPolicy(v.password, { email: v.email });
+  if (problem) throw bad(problem);
   if ((await db.get('SELECT id FROM admins WHERE email = ?', v.email.toLowerCase()))) throw new HttpError(409, 'Admin already exists');
   (await db.run('INSERT INTO admins (name, email, password_hash) VALUES (?, ?, ?)', v.name, v.email.toLowerCase(), await hashPassword(v.password)));
   await audit(req, 'admin.create', v.email);
   res.status(201).json({ ok: true });
 });
-r.post('/me/password', async (req, res) => {
-  const v = validate(req.body, { currentPassword: { required: true }, newPassword: { required: true, min: 8 } });
-  const a = (await db.get('SELECT * FROM admins WHERE id = ?', req.user.id));
-  if (!(await checkPassword(v.currentPassword, a.password_hash))) throw bad('Current password is incorrect');
-  (await db.run('UPDATE admins SET password_hash = ? WHERE id = ?', await hashPassword(v.newPassword), a.id));
+r.post('/me/password', rateLimit({ max: 10, windowMs: 15 * 60_000 }), async (req, res) => {
+  await changePassword('admin', req, req.body?.currentPassword, req.body?.newPassword);
   res.json({ ok: true });
 });
-r.get('/audit', async (_req, res) => {
-  res.json({ entries: (await db.all(`SELECT l.id, l.action, l.target, l.details, l.created_at AS "createdAt", a.name AS admin FROM audit_log l LEFT JOIN admins a ON a.id = l.admin_id ORDER BY l.id DESC LIMIT 200`)) });
-});
+r.use(auditRoutes(auditRepo));
 r.get('/notifications', async (req, res) => {
   const list = (await db.all(`SELECT id, type, title, body, data, read, created_at AS "createdAt" FROM notifications WHERE recipient_type = 'admin' AND recipient_id = ? ORDER BY id DESC LIMIT 50`, req.user.id));
   res.json({ unread: list.filter((n) => !n.read).length, notifications: list.map((n) => ({ ...n, read: !!n.read, data: n.data ? JSON.parse(n.data) : null })) });
