@@ -6,8 +6,12 @@ import { files, filePolicies } from '../files/index.js';
 import { createPrescriptionsRepo } from './prescriptions.repository.js';
 import { createPrescriptionService } from './prescriptions.service.js';
 import { createMatcher } from './match.js';
+import { createReader } from './reader.js';
+import { config } from '../../config.js';
+import { getGemini } from '../../lib/assistant.js';
 
 export const prescriptionsRepo = createPrescriptionsRepo(db);
 export const prescriptions = createPrescriptionService({ repo: prescriptionsRepo, files, bus });
 export const matchPharmacies = createMatcher({ db });
+export const reader = createReader({ config, getAi: getGemini, db });
 filePolicies.register('prescription', (user, file) => user.role === 'pharmacy' && prescriptionsRepo.pharmacyCanSee(file.id, user.id));

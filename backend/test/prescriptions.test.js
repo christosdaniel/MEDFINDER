@@ -224,3 +224,34 @@ test('delete is refused while attached to an active order; allowed after; pharma
   assert.equal(seen.body.order.rx.fileId, null);
   assert.equal((await call('GET', `/files/${S.rxA.fileId}`, { token: S.tA })).status, 404);
 });
+
+// ---------- Task 4: AI reading (paid plan only) ----------
+test('read is unavailable on the free plan', async () => {
+  const { setGeminiClient } = await import('../src/lib/assistant.js');
+  const { config } = await import('../src/config.js');
+  let called = false;
+  setGeminiClient({ models: { generateContent: async () => { called = true; return { text: '[]' }; } } });
+  config.aiNoTraining = false;
+  const r = await uploadRx(S.t1, await jpeg());
+  const read = await call('POST', `/patient/prescriptions/${r.body.prescription.id}/read`, { token: S.t1 });
+  assert.equal(read.status, 200);
+  assert.deepEqual(read.body, { available: false });
+  assert.equal(called, false);
+  S.rxRead = r.body.prescription.id;
+});
+
+test('read maps AI output to catalogue medicines', async () => {
+  const { setGeminiClient } = await import('../src/lib/assistant.js');
+  const { config } = await import('../src/config.js');
+  config.aiNoTraining = true;
+  let sent;
+  setGeminiClient({ models: { generateContent: async (req) => { sent = req; return { text: '[{"name":"amoxicillin","strength":"500mg","quantity":21},{"name":"Unknownium","quantity":2}]' }; } } });
+  const read = await call('POST', `/patient/prescriptions/${S.rxRead}/read`, { token: S.t1 });
+  assert.equal(read.body.available, true);
+  assert.deepEqual(read.body.items.map((i) => [i.medicineId, i.quantity]), [[S.amox, 21]]);
+  assert.equal(JSON.stringify(sent).includes('image/jpeg'), true, 'photo sent inline');
+  setGeminiClient({ models: { generateContent: async () => ({ text: 'sorry, no' }) } });
+  assert.deepEqual((await call('POST', `/patient/prescriptions/${S.rxRead}/read`, { token: S.t1 })).body, { available: true, items: [] });
+  assert.equal((await call('POST', `/patient/prescriptions/${S.rxRead}/read`, { token: S.t2 })).status, 404, "someone else's");
+  config.aiNoTraining = false;
+});
