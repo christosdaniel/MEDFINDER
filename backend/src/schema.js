@@ -402,6 +402,40 @@ ALTER TABLE orders ADD COLUMN IF NOT EXISTS rx_reason TEXT;
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS rx_note TEXT;
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS rx_checked_at TIMESTAMPTZ;
 
+-- Paying in the app (Paystack). Amounts in pesewas. Money goes to the pharmacy's sub-account.
+CREATE TABLE IF NOT EXISTS payments (
+  id SERIAL PRIMARY KEY,
+  order_id INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+  reference TEXT UNIQUE NOT NULL,
+  amount_pesewas INTEGER NOT NULL,
+  currency TEXT NOT NULL DEFAULT 'GHS',
+  commission_percent NUMERIC NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'initialized',  -- initialized | success | failed | mismatch
+  channel TEXT,
+  gateway_fee_pesewas INTEGER,
+  return_to TEXT,
+  paid_at TIMESTAMPTZ,
+  refund_status TEXT,                          -- pending | refunded | failed
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS payments_order ON payments (order_id);
+CREATE TABLE IF NOT EXISTS pharmacy_payout_accounts (
+  pharmacy_id INTEGER PRIMARY KEY REFERENCES pharmacies(id) ON DELETE CASCADE,
+  type TEXT NOT NULL,                          -- mobile_money | bank
+  bank_code TEXT NOT NULL,
+  bank_name TEXT,
+  account_number_enc TEXT NOT NULL,            -- encrypted with DATA_ENCRYPTION_KEY
+  last4 TEXT NOT NULL,
+  account_name TEXT,
+  subaccount_code TEXT,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS paid_at TIMESTAMPTZ;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_channel TEXT;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_reference TEXT;
+ALTER TABLE pharmacies ADD COLUMN IF NOT EXISTS rider_collects_cash INTEGER NOT NULL DEFAULT 1;
+
 -- Supabase exposes the public schema through its web API (PostgREST) to anyone
 -- holding the project's anon key. Only the MedFinder server should touch this
 -- data, so: row level security on with no policies (blocks the API roles), and

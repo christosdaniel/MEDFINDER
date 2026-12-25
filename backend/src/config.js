@@ -49,6 +49,8 @@ export const config = {
   // Public site with the privacy policy and terms.
   siteUrl: (process.env.SITE_URL || 'https://christosdaniel.github.io/MEDFINDER').replace(/\/$/, ''),
   aiNoTraining: process.env.AI_NO_TRAINING === 'true',
+  // Paying in the app. Without a key: a local stand-in outside production, nothing in production.
+  paystack: { secretKey: process.env.PAYSTACK_SECRET_KEY || '' },
   email: {
     provider: process.env.EMAIL_PROVIDER || (process.env.BREVO_API_KEY ? 'brevo' : process.env.SMTP_HOST ? 'smtp' : 'console'),
     brevoKey: process.env.BREVO_API_KEY || '',
