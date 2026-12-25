@@ -21,12 +21,15 @@ export type InventoryItem = {
   stock: string; updatedAt: string; imageId: number | null; catalogueImageId: number | null; catalogueImageCredit: string | null;
 };
 
+export type OrderRx = { status: 'none' | 'pending' | 'checked' | 'approved_without' | 'rejected'; reason: string | null; reasonText: string | null; checkedAt: string | null; fileId: string | null; mime: string | null; deleted: boolean };
+
 export type Order = {
   id: number; code: string; status: string; statusText: string; method: 'pickup' | 'delivery';
   deliveryAddress: string | null; deliveryLat: number | null; deliveryLng: number | null;
   paymentMethod: string; paymentStatus: string; subtotal: number; deliveryFee: number; total: number;
   note: string | null; pharmacyNote: string | null; createdAt: string; updatedAt: string;
-  items: { medicineId: number; name: string; strength: string; unitPrice: number; quantity: number; imageId: number | null }[];
+  items: { medicineId: number; name: string; strength: string; unitPrice: number; quantity: number; imageId: number | null; requiresPrescription?: boolean }[];
+  rx: OrderRx;
   timeline: { status: string; statusText: string; note: string | null; at: string }[];
   patient: { id: number; name: string; phone: string; email: string | null; address: string | null; avatarImageId: number | null };
   nextStatuses: string[];

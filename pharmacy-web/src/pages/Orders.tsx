@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { Badge, Button, Empty, Field, Icon, Spinner, Thumb, fmtDateTime, imageUrl, money, timeAgo, useLoad, useToast } from '@medfinder/web-shared';
 import { api, type Order } from '../api';
 import { useAuth } from '../auth';
+import { PrescriptionPanel } from '../components/PrescriptionPanel';
 
 const TABS = [
   ['pending', 'New'],
@@ -51,7 +52,7 @@ export default function Orders() {
                     <td>{o.items.map((i) => `${i.name} ×${i.quantity}`).join(', ')}</td>
                     <td><span className="row" style={{ gap: 6 }}><Icon name={o.method === 'delivery' ? 'truck' : 'bag'} size={16} /><span style={{ textTransform: 'capitalize' }}>{o.method}</span></span></td>
                     <td className="num">{money(o.total)}</td>
-                    <td><Badge>{o.status}</Badge></td>
+                    <td><span className="row wrap" style={{ gap: 6 }}><Badge>{o.status}</Badge>{o.rx?.status === 'pending' && <Badge tone="amber">{o.rx.fileId ? 'Prescription' : 'Prescription · no note'}</Badge>}</span></td>
                     <td><Icon name="arrow" size={18} /></td>
                   </tr>
                 ))}
@@ -146,6 +147,8 @@ function OrderDrawer({ id, onClose, onChanged }: { id: number; onClose: () => vo
               <div className="total-line"><span>Total to collect</span><span>{money(o.total)}</span></div>
             </div>
 
+            <PrescriptionPanel order={o} onDecided={(r) => { setData({ order: { ...r, patientCompletedOrders: o.patientCompletedOrders } }); onChanged(); }} />
+
             {o.nextStatuses.length > 0 && (
               <div className="card" style={{ padding: 16, background: 'var(--tint2)' }}>
                 <h3>Update order status</h3>
@@ -158,9 +161,11 @@ function OrderDrawer({ id, onClose, onChanged }: { id: number; onClose: () => vo
                 <div className="row wrap mt">
                   {o.nextStatuses.map((s) => {
                     const a = ACTION_LABEL[s];
-                    return <Button key={s} variant={a.variant || 'primary'} icon={a.icon} loading={busy === s} disabled={!!busy && busy !== s} onClick={() => move(s)}>{a.label}</Button>;
+                    const waitRx = s === 'accepted' && o.rx?.status === 'pending';
+                    return <Button key={s} variant={a.variant || 'primary'} icon={a.icon} loading={busy === s} disabled={(!!busy && busy !== s) || waitRx} onClick={() => move(s)}>{a.label}</Button>;
                   })}
                 </div>
+                {o.rx?.status === 'pending' && o.nextStatuses.includes('accepted') && <p className="muted small mt-s">Record your prescription decision above before accepting.</p>}
                 {pharmacy?.approvalStatus !== 'approved' && <p className="small mt-s" style={{ color: 'var(--red)' }}>Your pharmacy must be approved before you can update orders.</p>}
               </div>
             )}
