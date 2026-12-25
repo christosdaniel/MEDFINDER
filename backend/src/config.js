@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -12,8 +13,22 @@ const corsOrigins = (process.env.CORS_ORIGINS || '*').split(',').map((s) => s.tr
 if (isProd && corsOrigins.includes('*')) {
   throw new Error('CORS_ORIGINS must list your app addresses in production ("*" is not allowed)');
 }
-const dataKey = process.env.DATA_ENCRYPTION_KEY ? Buffer.from(process.env.DATA_ENCRYPTION_KEY, 'base64') : null;
-if (dataKey && dataKey.length !== 32) throw new Error('DATA_ENCRYPTION_KEY must be 32 random bytes, base64 encoded');
+/**
+ * The encryption key: 32 random bytes in base64 are used as they are; any other random
+ * string of 32+ characters (such as one from Render's "Generate" button) is turned into a
+ * 32-byte key with SHA-256. The same value always gives the same key.
+ */
+export function parseDataKey(raw) {
+  const value = String(raw || '').trim();
+  if (!value) return null;
+  if (/^[A-Za-z0-9+/]+={0,2}$/.test(value)) {
+    const bytes = Buffer.from(value, 'base64');
+    if (bytes.length === 32) return bytes;
+  }
+  if (value.length < 32) throw new Error('DATA_ENCRYPTION_KEY must be at least 32 characters of random text');
+  return crypto.createHash('sha256').update(value, 'utf8').digest();
+}
+const dataKey = parseDataKey(process.env.DATA_ENCRYPTION_KEY);
 
 export const config = {
   isProd,

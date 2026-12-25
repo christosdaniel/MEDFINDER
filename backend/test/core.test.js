@@ -44,3 +44,16 @@ test('production refuses a short JWT secret or a wildcard CORS origin', () => {
   assert.throws(() => evalConfig({ NODE_ENV: 'production', JWT_SECRET: 'short', CORS_ORIGINS: 'https://example.org' }), /JWT_SECRET/);
   assert.throws(() => evalConfig({ NODE_ENV: 'production', JWT_SECRET: 'x'.repeat(40), CORS_ORIGINS: '*' }), /CORS_ORIGINS/);
 });
+
+test('DATA_ENCRYPTION_KEY: base64 32-byte keys are used as-is; other long random strings are accepted', async () => {
+  const { parseDataKey } = await import('../src/config.js');
+  const crypto = await import('node:crypto');
+  const raw = crypto.randomBytes(32);
+  assert.deepEqual(parseDataKey(raw.toString('base64')), raw, 'standard key unchanged (existing data stays readable)');
+  const generated = 'kR7vQ2xLpZ9mW4tN8yB3cF6hJ1sD5gA0eU' + 'x'.repeat(10); // e.g. a value from Render's Generate button
+  const k = parseDataKey(generated);
+  assert.equal(k.length, 32);
+  assert.deepEqual(parseDataKey(generated), k, 'same input, same key');
+  assert.equal(parseDataKey(''), null);
+  assert.throws(() => parseDataKey('short'), /at least 32 characters/);
+});
