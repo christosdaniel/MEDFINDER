@@ -399,6 +399,7 @@ CREATE INDEX IF NOT EXISTS idx_prescriptions_patient ON prescriptions (patient_i
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS prescription_id INTEGER REFERENCES prescriptions(id);
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS rx_status TEXT NOT NULL DEFAULT 'none';  -- none | pending | checked | approved_without | rejected
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS rx_reason TEXT;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS rx_note TEXT;
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS rx_checked_at TIMESTAMPTZ;
 
 -- Supabase exposes the public schema through its web API (PostgREST) to anyone

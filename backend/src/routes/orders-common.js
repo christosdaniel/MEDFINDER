@@ -29,10 +29,12 @@ export async function loadOrders(ids) {
   const orders = await db.all(`
     SELECT o.*, p.logo_image_id AS pharmacy_logo_image_id, pt.avatar_image_id AS patient_avatar_image_id, p.name AS pharmacy_name, p.phone AS pharmacy_phone, p.address AS pharmacy_address, p.area AS pharmacy_area,
            p.lat AS pharmacy_lat, p.lng AS pharmacy_lng,
-           pt.first_name, pt.last_name, pt.phone AS patient_phone, pt.email AS patient_email, pt.address AS patient_address
+           pt.first_name, pt.last_name, pt.phone AS patient_phone, pt.email AS patient_email, pt.address AS patient_address,
+           rx.file_id AS rx_file_id, rx.mime AS rx_mime, rx.deleted_at AS rx_deleted_at
     FROM orders o JOIN pharmacies p ON p.id = o.pharmacy_id JOIN patients pt ON pt.id = o.patient_id
+    LEFT JOIN prescriptions rx ON rx.id = o.prescription_id
     WHERE o.id = ANY(?::int[]) ORDER BY o.id DESC`, ids);
-  const items = await db.all(`SELECT oi.*, COALESCE(i.image_id, m.image_id) AS image_id FROM order_items oi
+  const items = await db.all(`SELECT oi.*, COALESCE(i.image_id, m.image_id) AS image_id, m.requires_prescription FROM order_items oi
     JOIN orders o ON o.id = oi.order_id
     JOIN medicines m ON m.id = oi.medicine_id
     LEFT JOIN inventory i ON i.medicine_id = oi.medicine_id AND i.pharmacy_id = o.pharmacy_id
@@ -47,6 +49,28 @@ export async function loadOrders(ids) {
 
 export async function loadOrder(id) {
   return (await loadOrders([Number(id)]))[0] || null;
+}
+
+export const RX_REASONS = {
+  unreadable: "The prescription can't be read",
+  expired: 'The prescription has expired',
+  mismatch: "The prescription doesn't match the medicines ordered",
+  needed: 'A prescription is needed for this medicine',
+};
+
+/** The prescription side of an order. The file is offered only while it still exists. */
+export function serializeRx(o) {
+  const deleted = !!o.prescription_id && !!o.rx_deleted_at;
+  const hasFile = !!o.prescription_id && !deleted;
+  return {
+    status: o.rx_status || 'none',
+    reason: o.rx_reason ?? null,
+    reasonText: o.rx_reason ? (RX_REASONS[o.rx_reason] || o.rx_note || null) : null,
+    checkedAt: o.rx_checked_at ?? null,
+    fileId: hasFile ? o.rx_file_id : null,
+    mime: hasFile ? o.rx_mime : null,
+    deleted,
+  };
 }
 
 export function serializeOrder(o, { forPatient = false, forPharmacy = false } = {}) {
@@ -68,7 +92,8 @@ export function serializeOrder(o, { forPatient = false, forPharmacy = false } = 
     pharmacyNote: o.pharmacy_note,
     createdAt: o.created_at,
     updatedAt: o.updated_at,
-    items: o.items.map((i) => ({ medicineId: i.medicine_id, name: i.name, strength: i.strength, unitPrice: i.unit_price, quantity: i.quantity, imageId: i.image_id ?? null })),
+    items: o.items.map((i) => ({ medicineId: i.medicine_id, name: i.name, strength: i.strength, unitPrice: i.unit_price, quantity: i.quantity, imageId: i.image_id ?? null, requiresPrescription: !!i.requires_prescription })),
+    rx: serializeRx(o),
     timeline: o.events.map((e) => ({ status: e.status, statusText: ORDER_STATUS_TEXT[e.status] || e.status, note: e.note, at: e.created_at })),
     pharmacy: { id: o.pharmacy_id, name: o.pharmacy_name, phone: o.pharmacy_phone, address: o.pharmacy_address, area: o.pharmacy_area, lat: o.pharmacy_lat, lng: o.pharmacy_lng, logoImageId: o.pharmacy_logo_image_id ?? null },
   };

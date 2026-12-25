@@ -20,6 +20,7 @@ import { privacyRoutes } from '../modules/privacy/privacy.routes.js';
 import { POLICY_VERSION } from '../modules/privacy/policy-version.js';
 import { chat as assistantChat } from '../lib/assistant.js';
 import { prescriptionRoutes } from '../modules/prescriptions/prescriptions.routes.js';
+import { prescriptions } from '../modules/prescriptions/index.js';
 
 const r = Router();
 
@@ -176,6 +177,7 @@ r.post('/orders', async (req, res) => {
     deliveryLat: { type: 'number' }, deliveryLng: { type: 'number' },
     paymentMethod: { enum: ['cash', 'momo'], default: 'cash' },
     note: { max: 500 },
+    prescriptionId: { type: 'number', int: true },
   });
   const items = Array.isArray(req.body.items) ? req.body.items : [];
   if (!items.length) throw bad('Add at least one medicine to your order');
@@ -189,13 +191,15 @@ r.post('/orders', async (req, res) => {
     if (!v.deliveryAddress) throw bad('Enter a delivery address');
   }
   if (v.paymentMethod === 'momo' && !await flag('momo_payments')) throw bad('Mobile Money is not available right now. Choose cash.');
+  // A prescription is optional; if one is attached it must be the patient's own.
+  if (v.prescriptionId != null && !(await prescriptions.get(req.user.id, v.prescriptionId))) throw bad('Prescription not found. Choose another or order without one.');
 
   const order = await tx(async () => {
     const lines = [];
     for (const it of items) {
       const qty = Math.round(Number(it.quantity));
       if (!Number.isFinite(qty) || qty < 1 || qty > 100) throw bad('Each quantity must be between 1 and 100');
-      const inv = (await db.get(`SELECT i.*, m.name, m.strength FROM inventory i JOIN medicines m ON m.id = i.medicine_id WHERE i.pharmacy_id = ? AND i.medicine_id = ?`, pharmacy.id, Number(it.medicineId)));
+      const inv = (await db.get(`SELECT i.*, m.name, m.strength, m.requires_prescription FROM inventory i JOIN medicines m ON m.id = i.medicine_id WHERE i.pharmacy_id = ? AND i.medicine_id = ?`, pharmacy.id, Number(it.medicineId)));
       if (!inv) throw bad('One of the medicines is not sold at this pharmacy');
       if (inv.quantity < qty) throw bad(`Only ${inv.quantity} of ${inv.name} ${inv.strength} left at ${pharmacy.name}`);
       lines.push({ inv, qty });
@@ -203,9 +207,10 @@ r.post('/orders', async (req, res) => {
     const subtotal = Math.round(lines.reduce((s, l) => s + l.inv.price * l.qty, 0) * 100) / 100;
     const fee = v.method === 'delivery' ? pharmacy.delivery_fee : 0;
     const code = `MF-${Date.now().toString(36).toUpperCase().slice(-5)}${crypto.randomInt(10, 99)}`;
-    const id = Number((await db.get(`INSERT INTO orders (code, patient_id, pharmacy_id, method, delivery_address, delivery_lat, delivery_lng, payment_method, subtotal, delivery_fee, total, note)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, code, req.user.id, pharmacy.id, v.method, v.deliveryAddress ?? null,
-      v.deliveryLat ?? null, v.deliveryLng ?? null, v.paymentMethod, subtotal, fee, subtotal + fee, v.note ?? null)).id);
+    const rxStatus = lines.some((l) => l.inv.requires_prescription) ? 'pending' : 'none';
+    const id = Number((await db.get(`INSERT INTO orders (code, patient_id, pharmacy_id, method, delivery_address, delivery_lat, delivery_lng, payment_method, subtotal, delivery_fee, total, note, prescription_id, rx_status)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, code, req.user.id, pharmacy.id, v.method, v.deliveryAddress ?? null,
+      v.deliveryLat ?? null, v.deliveryLng ?? null, v.paymentMethod, subtotal, fee, subtotal + fee, v.note ?? null, v.prescriptionId ?? null, rxStatus)).id);
     for (const l of lines) {
       await db.run('INSERT INTO order_items (order_id, medicine_id, name, strength, unit_price, quantity) VALUES (?, ?, ?, ?, ?, ?)', id, l.inv.medicine_id, l.inv.name, l.inv.strength, l.inv.price, l.qty);
     }

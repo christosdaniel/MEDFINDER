@@ -4,6 +4,7 @@ import { Router } from 'express';
 import multer from 'multer';
 import crypto from 'node:crypto';
 import { db, tx, getSetting } from '../db.js';
+import { decidePrescription } from '../modules/prescriptions/decision.js';
 import { pharmacyAuthRoutes } from '../modules/identity/pharmacy-auth.routes.js';
 import { securityRoutes } from '../modules/identity/security.routes.js';
 import { changePassword } from '../modules/identity/login.js';
@@ -429,6 +430,7 @@ r.post('/orders/:id/status', async (req, res) => {
   const o = await loadOrder(Number(req.params.id));
   if (!o || o.pharmacy_id !== req.user.id) throw notFound('Order not found');
   const v = validate(req.body, { status: { required: true }, note: { max: 500 } });
+  if (v.status === 'accepted' && o.rx_status === 'pending') throw bad('Record your prescription decision first');
   if (!nextStatuses(o).includes(v.status)) throw bad(`Cannot change from "${ORDER_STATUS_TEXT[o.status]}" to "${ORDER_STATUS_TEXT[v.status] || v.status}"`);
   await tx(async () => {
     if (v.status === 'accepted') {
@@ -449,6 +451,15 @@ r.post('/orders/:id/status', async (req, res) => {
   if (v.status === 'accepted') await lowStockCheck(o.pharmacy_id, o.items.map((i) => i.medicine_id));
   const [title, body] = PATIENT_MESSAGES[v.status](o, v.note);
   await notify('patient', o.patient_id, 'order', title, body, { orderId: o.id, status: v.status });
+  res.json({ order: serializeOrder(await loadOrder(o.id), { forPharmacy: true }) });
+});
+
+// The pharmacist's prescription decision, required before accepting an order with a prescription medicine.
+r.post('/orders/:id/prescription', async (req, res) => {
+  await requireApproved(req);
+  const o = await loadOrder(Number(req.params.id));
+  if (!o || o.pharmacy_id !== req.user.id) throw notFound('Order not found');
+  await decidePrescription(o, req.body || {}, { pharmacyId: req.user.id, ip: req.ip });
   res.json({ order: serializeOrder(await loadOrder(o.id), { forPharmacy: true }) });
 });
 

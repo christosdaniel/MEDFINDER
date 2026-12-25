@@ -138,3 +138,89 @@ test('match: more than in stock counts as short; unknown medicine gives no resul
   assert.equal((await call('POST', '/patient/prescriptions/match', { token: S.t1, body: { items: [] } })).status, 400);
   assert.equal((await call('POST', '/patient/prescriptions/match', { token: S.t1, body: { items: [{ medicineId: S.para, quantity: 0 }] } })).status, 400);
 });
+
+// ---------- Task 3: orders carry prescriptions; pharmacist decision ----------
+const order = (t, pharmacyId, items, extra = {}) => call('POST', '/patient/orders', { token: t, body: { pharmacyId, method: 'pickup', items, ...extra } });
+const decide = (t, id, body) => call('POST', `/pharmacy/orders/${id}/prescription`, { token: t, body });
+const setStatus = (t, id, status) => call('POST', `/pharmacy/orders/${id}/status`, { token: t, body: { status } });
+
+test('prescription medicines can be ordered without a prescription', async () => {
+  const r = await order(S.t1, S.phA, [{ medicineId: S.amox, quantity: 1 }]);
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  assert.equal(r.body.order.rx.status, 'pending');
+  assert.equal(r.body.order.rx.fileId, null);
+  assert.equal(r.body.order.items[0].requiresPrescription, true);
+  S.noNote = r.body.order.id;
+});
+
+test('OTC-only order has rx none and accepts as before', async () => {
+  const r = await order(S.t1, S.phA, [{ medicineId: S.para, quantity: 1 }]);
+  assert.equal(r.body.order.rx.status, 'none');
+  assert.equal((await setStatus(S.tA, r.body.order.id, 'accepted')).status, 200);
+  assert.equal((await decide(S.tA, r.body.order.id, { decision: 'approved_without' })).status, 400, 'no decision on rx none');
+});
+
+test("attaching someone else's prescription is refused", async () => {
+  const r = await order(S.t2, S.phA, [{ medicineId: S.amox, quantity: 1 }], { prescriptionId: S.rxA.id });
+  assert.equal(r.status, 400);
+  assert.match(r.body.error, /Prescription not found/);
+});
+
+test('pharmacy can open an attached prescription after the order', async () => {
+  const r = await order(S.t1, S.phA, [{ medicineId: S.amox, quantity: 1 }], { prescriptionId: S.rxA.id });
+  assert.equal(r.status, 201);
+  assert.equal(r.body.order.rx.fileId, S.rxA.fileId);
+  S.withNote = r.body.order.id;
+  assert.equal((await call('GET', `/files/${S.rxA.fileId}`, { token: S.tA })).status, 200);
+  assert.equal((await call('GET', `/files/${S.rxA.fileId}`, { token: S.tB })).status, 404);
+  const seen = await call('GET', `/pharmacy/orders/${S.withNote}`, { token: S.tA });
+  assert.equal(seen.body.order.rx.status, 'pending');
+});
+
+test('accept is refused until a decision; checked only when attached, approved_without only when not', async () => {
+  const blocked = await setStatus(S.tA, S.withNote, 'accepted');
+  assert.equal(blocked.status, 400);
+  assert.equal(blocked.body.error, 'Record your prescription decision first');
+  assert.equal((await decide(S.tA, S.withNote, { decision: 'approved_without' })).status, 400);
+  assert.equal((await decide(S.tA, S.noNote, { decision: 'checked' })).status, 400);
+  assert.equal((await decide(S.tB, S.withNote, { decision: 'checked' })).status, 404, 'other pharmacy');
+  const ok = await decide(S.tA, S.withNote, { decision: 'checked' });
+  assert.equal(ok.status, 200, JSON.stringify(ok.body));
+  assert.equal(ok.body.order.rx.status, 'checked');
+  assert.ok(ok.body.order.rx.checkedAt);
+  assert.equal((await setStatus(S.tA, S.withNote, 'accepted')).status, 200);
+  const nn = await decide(S.tA, S.noNote, { decision: 'approved_without' });
+  assert.equal(nn.body.order.rx.status, 'approved_without');
+  assert.equal((await decide(S.tA, S.noNote, { decision: 'rejected', reason: 'needed' })).status, 400, 'second decision refused');
+  const n = await db.get(`SELECT * FROM notifications WHERE recipient_type = 'patient' AND recipient_id = ? AND type = 'prescription_checked'`, S.p1);
+  assert.ok(n);
+});
+
+test('decline cancels with reason and notifies the patient', async () => {
+  const r = await order(S.t1, S.phA, [{ medicineId: S.amox, quantity: 1 }]);
+  assert.equal((await decide(S.tA, r.body.order.id, { decision: 'rejected', reason: 'other' })).status, 400, 'other needs a note');
+  assert.equal((await decide(S.tA, r.body.order.id, { decision: 'rejected', reason: 'made-up' })).status, 400);
+  const d = await decide(S.tA, r.body.order.id, { decision: 'rejected', reason: 'expired' });
+  assert.equal(d.status, 200);
+  assert.equal(d.body.order.status, 'cancelled');
+  assert.equal(d.body.order.rx.status, 'rejected');
+  assert.equal(d.body.order.rx.reason, 'expired');
+  assert.equal(d.body.order.rx.reasonText, 'The prescription has expired');
+  const n = await db.get(`SELECT * FROM notifications WHERE recipient_type = 'patient' AND recipient_id = ? AND type = 'prescription_rejected' ORDER BY id DESC`, S.p1);
+  assert.match(n.body, /expired/);
+  for (const a of ['prescription.checked', 'prescription.approved_without', 'prescription.rejected']) {
+    assert.ok(await db.get('SELECT 1 FROM audit_log WHERE action = ? AND actor_type = ?', a, 'pharmacy'), a);
+  }
+});
+
+test('delete is refused while attached to an active order; allowed after; pharmacy sees deleted', async () => {
+  const busy = await call('DELETE', `/patient/prescriptions/${S.rxA.id}`, { token: S.t1 });
+  assert.equal(busy.status, 400);
+  assert.match(busy.body.error, /active order/);
+  await db.run(`UPDATE orders SET status = 'completed' WHERE prescription_id = ?`, S.rxA.id);
+  assert.equal((await call('DELETE', `/patient/prescriptions/${S.rxA.id}`, { token: S.t1 })).status, 200);
+  const seen = await call('GET', `/pharmacy/orders/${S.withNote}`, { token: S.tA });
+  assert.equal(seen.body.order.rx.deleted, true);
+  assert.equal(seen.body.order.rx.fileId, null);
+  assert.equal((await call('GET', `/files/${S.rxA.fileId}`, { token: S.tA })).status, 404);
+});
