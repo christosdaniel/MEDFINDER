@@ -14,12 +14,22 @@ import pharmacyRoutes from './routes/pharmacy.js';
 import adminRoutes from './routes/admin.js';
 import syncRoutes from './routes/sync.js';
 import { filesRoutes } from './modules/files/files.routes.js';
+import { payments, paymentsRepo, getGateway } from './modules/payments/index.js';
+import { paymentRoutes } from './modules/payments/payments.routes.js';
+import { refunds } from './modules/payments/index.js';
 
 export function createApp() {
   registerAuditSubscribers(bus, createAuditRepo(db));
   const app = express();
   app.set('trust proxy', 1);
   app.use(cors({ origin: config.corsOrigins.includes('*') ? true : config.corsOrigins }));
+  // Paystack's webhook is checked against the exact bytes it sent, so it needs the raw body.
+  app.post('/api/payments/paystack/webhook', express.raw({ type: '*/*', limit: '200kb' }), async (req, res, next) => {
+    try {
+      await payments.handleWebhook(req.body, req.get('x-paystack-signature'), { onRefund: refunds.onWebhook });
+      res.json({ ok: true });
+    } catch (e) { next(e); }
+  });
   app.use(express.json({ limit: '1mb' }));
   // Security headers. API responses are data, never pages: nothing may be framed or run scripts.
   // Images are loaded by the apps from another origin, hence cross-origin resource policy.
@@ -39,6 +49,7 @@ export function createApp() {
   app.use('/api/admin', adminRoutes);
   app.use('/api/sync', syncRoutes);
   app.use('/api/files', filesRoutes());
+  app.use('/api/payments', paymentRoutes({ payments, repo: paymentsRepo, getGateway }));
 
   app.use('/api', (_req, _res, next) => next(new HttpError(404, 'Endpoint not found')));
 

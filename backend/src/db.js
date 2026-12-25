@@ -115,6 +115,7 @@ const defaultFlags = [
   ['sync_agent', 'Automatic stock sync agent', 'Pharmacies can link a local stock file that syncs automatically', 'pharmacy'],
   ['auto_medicine_photos', 'Automatic medicine photos', 'Find a free photo on Wikimedia Commons when a medicine has no picture', 'all'],
   ['health_assistant', 'Health assistant (AI)', 'Patients can chat with the AI health assistant about medicines and symptoms. Needs ANTHROPIC_API_KEY or GEMINI_API_KEY on the server', 'patient'],
+  ['online_payments', 'Payments in the app', 'Patients can pay with Mobile Money or card in the app (Paystack). Needs PAYSTACK_SECRET_KEY on the server', 'patient'],
   ['maintenance_mode', 'Maintenance mode', 'Show a maintenance banner and block new orders', 'all'],
 ];
 const defaultSettings = {
@@ -122,6 +123,7 @@ const defaultSettings = {
   trial_days: '30',
   support_phone: '+233 30 000 0000',
   min_app_version: '1.0.0',
+  commission_percent: '0',
 };
 
 async function init() {
@@ -129,7 +131,7 @@ async function init() {
   await driver.exec(SCHEMA);
   for (const [k, l, d, a] of defaultFlags) {
     await driver.query('INSERT INTO feature_flags (key, label, description, audience, enabled) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (key) DO NOTHING',
-      [k, l, d, a, k === 'maintenance_mode' ? 0 : 1]);
+      [k, l, d, a, ['maintenance_mode', 'online_payments'].includes(k) ? 0 : 1]);
   }
   for (const [k, v] of Object.entries(defaultSettings)) {
     await driver.query('INSERT INTO settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO NOTHING', [k, v]);

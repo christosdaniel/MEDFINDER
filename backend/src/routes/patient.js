@@ -8,7 +8,7 @@ import { checkPassword, requireAuth, rateLimit } from '../lib/auth.js';
 import { validate, normalizePhone, PHONE_RE, EMAIL_RE, bad, notFound, HttpError } from '../lib/http.js';
 import { notify } from '../lib/notify.js';
 import { VISIBLE } from './public.js';
-import { serializeOrder, loadOrder, loadOrders } from './orders-common.js';
+import { serializeOrder, loadOrder, loadOrders, announceOrder } from './orders-common.js';
 import { imageUpload, saveImage, deleteImage } from '../lib/images.js';
 import { mergePrefs, readPrefs, PATIENT_PREFS } from '../lib/preferences.js';
 import { patientAuthRoutes } from '../modules/identity/patient-auth.routes.js';
@@ -21,6 +21,8 @@ import { POLICY_VERSION } from '../modules/privacy/policy-version.js';
 import { chat as assistantChat } from '../lib/assistant.js';
 import { prescriptionRoutes } from '../modules/prescriptions/prescriptions.routes.js';
 import { prescriptions } from '../modules/prescriptions/index.js';
+import { payments } from '../modules/payments/index.js';
+import { bus } from '../core/events.js';
 
 const r = Router();
 
@@ -175,7 +177,7 @@ r.post('/orders', async (req, res) => {
     method: { required: true, enum: ['pickup', 'delivery'] },
     deliveryAddress: { max: 300 },
     deliveryLat: { type: 'number' }, deliveryLng: { type: 'number' },
-    paymentMethod: { enum: ['cash', 'momo'], default: 'cash' },
+    paymentMethod: { enum: ['cash', 'momo', 'online'], default: 'cash' },
     note: { max: 500 },
     prescriptionId: { type: 'number', int: true },
   });
@@ -191,6 +193,8 @@ r.post('/orders', async (req, res) => {
     if (!v.deliveryAddress) throw bad('Enter a delivery address');
   }
   if (v.paymentMethod === 'momo' && !await flag('momo_payments')) throw bad('Mobile Money is not available right now. Choose cash.');
+  await payments.checkOrderPayment(pharmacy, v.method, v.paymentMethod);
+  const online = v.paymentMethod === 'online';
   // A prescription is optional; if one is attached it must be the patient's own.
   if (v.prescriptionId != null && !(await prescriptions.get(req.user.id, v.prescriptionId))) throw bad('Prescription not found. Choose another or order without one.');
 
@@ -208,21 +212,37 @@ r.post('/orders', async (req, res) => {
     const fee = v.method === 'delivery' ? pharmacy.delivery_fee : 0;
     const code = `MF-${Date.now().toString(36).toUpperCase().slice(-5)}${crypto.randomInt(10, 99)}`;
     const rxStatus = lines.some((l) => l.inv.requires_prescription) ? 'pending' : 'none';
-    const id = Number((await db.get(`INSERT INTO orders (code, patient_id, pharmacy_id, method, delivery_address, delivery_lat, delivery_lng, payment_method, subtotal, delivery_fee, total, note, prescription_id, rx_status)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, code, req.user.id, pharmacy.id, v.method, v.deliveryAddress ?? null,
+    const id = Number((await db.get(`INSERT INTO orders (status, code, patient_id, pharmacy_id, method, delivery_address, delivery_lat, delivery_lng, payment_method, subtotal, delivery_fee, total, note, prescription_id, rx_status)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, online ? 'awaiting_payment' : 'pending', code, req.user.id, pharmacy.id, v.method, v.deliveryAddress ?? null,
       v.deliveryLat ?? null, v.deliveryLng ?? null, v.paymentMethod, subtotal, fee, subtotal + fee, v.note ?? null, v.prescriptionId ?? null, rxStatus)).id);
     for (const l of lines) {
       await db.run('INSERT INTO order_items (order_id, medicine_id, name, strength, unit_price, quantity) VALUES (?, ?, ?, ?, ?, ?)', id, l.inv.medicine_id, l.inv.name, l.inv.strength, l.inv.price, l.qty);
     }
-    (await db.run(`INSERT INTO order_events (order_id, status, note) VALUES (?, 'pending', 'Order placed')`, id));
+    if (online) await db.run(`INSERT INTO order_events (order_id, status, note) VALUES (?, 'awaiting_payment', 'Waiting for payment')`, id);
+    else await db.run(`INSERT INTO order_events (order_id, status, note) VALUES (?, 'pending', 'Order placed')`, id);
     return { id, code, total: subtotal + fee };
   });
 
-  const patient = await me(req);
-  await notify('pharmacy', pharmacy.id, 'new_order', `New order ${order.code}`,
-    `${patient.first_name} ${patient.last_name} placed a ${v.method} order (GH₵ ${order.total.toFixed(2)}).`, { orderId: order.id });
-  await notify('patient', req.user.id, 'order', `Order ${order.code} placed`, `${pharmacy.name} will confirm your order shortly.`, { orderId: order.id });
+  // An order paid in the app reaches the pharmacy only once it is paid.
+  if (!online) await announceOrder(order.id);
   res.status(201).json({ order: serializeOrder(await loadOrder(order.id), { forPatient: true }) });
+});
+
+// ---------- Paying in the app ----------
+r.get('/payments/options', async (req, res) => {
+  const pharmacy = await db.get(`SELECT p.* FROM pharmacies p WHERE p.id = ? AND ${VISIBLE}`, Number(req.query.pharmacyId));
+  if (!pharmacy) throw notFound('This pharmacy is not available right now');
+  res.json(await payments.options({ pharmacy, method: req.query.method === 'delivery' ? 'delivery' : 'pickup' }));
+});
+r.post('/orders/:id/pay', async (req, res) => {
+  const order = await payments.getOrderFor(req.user.id, Number(req.params.id));
+  const out = await payments.start({ order, patient: await me(req), returnTo: req.body?.returnTo, baseUrl: `${req.protocol}://${req.get('host')}` });
+  res.json({ url: out.url });
+});
+r.post('/orders/:id/pay/verify', async (req, res) => {
+  const order = await payments.getOrderFor(req.user.id, Number(req.params.id));
+  await payments.verifyLatest(order.id);
+  res.json({ order: serializeOrder(await loadOrder(order.id), { forPatient: true }) });
 });
 
 r.get('/orders', async (req, res) => {
@@ -239,7 +259,7 @@ r.get('/orders/:id', async (req, res) => {
 r.post('/orders/:id/cancel', async (req, res) => {
   const o = await loadOrder(Number(req.params.id));
   if (!o || o.patient_id !== req.user.id) throw notFound('Order not found');
-  if (!['pending', 'accepted'].includes(o.status)) throw bad('This order is already being prepared and can no longer be cancelled. Please call the pharmacy.');
+  if (!['awaiting_payment', 'pending', 'accepted'].includes(o.status)) throw bad('This order is already being prepared and can no longer be cancelled. Please call the pharmacy.');
   await tx(async () => {
     if (o.status === 'accepted') {
       // stock was reserved on accept, give it back
@@ -248,7 +268,8 @@ r.post('/orders/:id/cancel', async (req, res) => {
     (await db.run(`UPDATE orders SET status = 'cancelled', updated_at = now() WHERE id = ?`, o.id));
     (await db.run(`INSERT INTO order_events (order_id, status, note) VALUES (?, 'cancelled', ?)`, o.id, 'Cancelled by patient'));
   });
-  await notify('pharmacy', o.pharmacy_id, 'order_cancelled', `Order ${o.code} cancelled`, 'The patient cancelled this order.', { orderId: o.id });
+  if (o.status !== 'awaiting_payment') await notify('pharmacy', o.pharmacy_id, 'order_cancelled', `Order ${o.code} cancelled`, 'The patient cancelled this order.', { orderId: o.id });
+  await bus.emit('order.cancelled', { orderId: o.id });
   res.json({ order: serializeOrder(await loadOrder(o.id), { forPatient: true }) });
 });
 

@@ -1,7 +1,7 @@
 // Admin console API: verify pharmacies, oversee patients & orders, handle
 // complaints, switch features on/off for both apps, announcements, settings.
 import { Router } from 'express';
-import { db } from '../db.js';
+import { db, getSetting } from '../db.js';
 import { auditRoutes } from '../modules/audit/audit.routes.js';
 import { createAuditRepo } from '../modules/audit/audit.repository.js';
 import { adminAuthRoutes } from '../modules/identity/admin-auth.routes.js';
@@ -12,6 +12,7 @@ import { hashPassword, checkPassword, requireAuth, rateLimit } from '../lib/auth
 import { validate, EMAIL_RE, bad, notFound, HttpError } from '../lib/http.js';
 import { notify } from '../lib/notify.js';
 import { pharmacyProfile } from './pharmacy.js';
+import { payouts, paymentsRepo } from '../modules/payments/index.js';
 import { patientProfile } from './patient.js';
 import { loadOrder, loadOrders, serializeOrder } from './orders-common.js';
 import { imageUpload, saveImage, deleteImage } from '../lib/images.js';
@@ -135,6 +136,13 @@ r.get('/orders', async (req, res) => {
   res.json({ orders: (await loadOrders(rows.map((o) => o.id))).map((o) => serializeOrder(o)) });
 });
 
+// ---------- Payments in the app ----------
+r.get('/payments', async (req, res) => {
+  const rows = await paymentsRepo.all(String(req.query.status || ''));
+  res.json({ payments: rows.map((p) => ({ id: p.id, orderCode: p.order_code, pharmacy: p.pharmacy_name, amount: p.amount_pesewas / 100, reference: p.reference,
+    status: p.status, refundStatus: p.refund_status, channel: p.channel, commissionPercent: Number(p.commission_percent), paidAt: p.paid_at, createdAt: p.created_at })) });
+});
+
 // ---------- Complaints ----------
 r.get('/complaints', async (req, res) => {
   const status = String(req.query.status || '');
@@ -219,13 +227,17 @@ r.get('/settings', async (_req, res) => {
   res.json({ settings: Object.fromEntries((await db.all('SELECT key, value FROM settings')).map((s) => [s.key, s.value])) });
 });
 r.patch('/settings', async (req, res) => {
-  const allowed = ['subscription_price_ghs', 'trial_days', 'support_phone', 'min_app_version'];
+  const allowed = ['subscription_price_ghs', 'trial_days', 'support_phone', 'min_app_version', 'commission_percent'];
+  const b = req.body || {};
+  const oldCommission = await getSetting('commission_percent');
+  if (b.commission_percent !== undefined && !(Number(b.commission_percent) >= 0 && Number(b.commission_percent) <= 30)) throw bad('Commission must be between 0 and 30 percent');
   for (const [k, val] of Object.entries(req.body || {})) {
     if (!allowed.includes(k)) continue;
     if (['subscription_price_ghs', 'trial_days'].includes(k) && !(Number(val) >= 0)) throw bad(`${k} must be a number`);
     await db.run('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value', k, String(val));
   }
   await audit(req, 'settings.update', null, req.body);
+  if (b.commission_percent !== undefined && Number(b.commission_percent) !== Number(oldCommission)) await payouts.applyCommission();
   res.json({ ok: true });
 });
 

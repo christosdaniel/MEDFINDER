@@ -14,7 +14,7 @@
   </div></header>
   <main>
     <h1>Privacy Policy</h1>
-    <p class="meta">Version 2026-12-24 · Applies to the MedFinder patient app, pharmacy portal and admin system.</p>
+    <p class="meta">Version 2026-12-25 · Applies to the MedFinder patient app, pharmacy portal and admin system.</p>
 
     <div class="summary">
       <strong>The short version</strong>
@@ -44,6 +44,9 @@
     <h3>Prescriptions and insurance cards</h3>
     <p>Photos or PDFs of prescriptions (and, when that feature arrives, health insurance cards) are stored encrypted. Only you, MedFinder staff who check them, and the pharmacy you attach a prescription to in an order can open them. We remove location and camera details from photos before storing them. Attaching a prescription is always optional, and you can delete a saved prescription at any time in the app (Profile, My prescriptions); it is then deleted for good, except while an order that uses it is still open.</p>
     <p>The app may offer to read the medicines on your prescription for you. That only runs with an AI provider that does not use what we send to train its models; until then, you type the medicines yourself.</p>
+    <h3>Payments in the app</h3>
+    <p>When you pay for an order in the app, you pay on Paystack's own secure page. Paystack is the payment company that handles the money; MedFinder never sees or stores your card number or your Mobile Money PIN. We send Paystack only the amount, a payment reference, your email address (Paystack needs it for the receipt) and our order number. We never send Paystack the names of your medicines, your prescriptions or your address. We keep a record of each payment (amount, Mobile Money or card, date and reference) with your order, and you can see it in your data download.</p>
+    <p>The money goes straight to the pharmacy you ordered from, through Paystack. If an order you paid for doesn't go ahead (the pharmacy declines it, the prescription is declined, or the order is cancelled), you are refunded automatically to the same wallet or card.</p>
     <h3>Pharmacies</h3>
     <p>For pharmacy accounts we collect the pharmacy's name, owner or superintendent pharmacist, licence number, contact details, address and location, opening hours, stock and prices. Pharmacy names, addresses, contact details, stock and prices are shown publicly to patients.</p>
 
@@ -63,6 +66,7 @@
       <tr><th>Service</th><th>What it does</th><th>Data involved</th></tr>
       <tr><td>Render</td><td>Runs our servers</td><td>All app data passes through it</td></tr>
       <tr><td>Supabase</td><td>Stores our database</td><td>Account, order and pharmacy data; prescriptions and insurance cards are encrypted before storage</td></tr>
+      <tr><td>Paystack</td><td>Takes payments in the app and pays pharmacies</td><td>The amount, a payment reference, your email and the order number. Your card or MoMo details go to Paystack directly, never to MedFinder. For pharmacies: the payout MoMo or bank account.</td></tr>
       <tr><td>Brevo</td><td>Sends emails</td><td>Your email address and the code or message we send</td></tr>
       <tr><td>Google (Gemini) or Anthropic (Claude)</td><td>Powers the Health Assistant</td><td>The messages you type to the assistant, and the medicines and nearby pharmacies (with distances) it looks up for you. Not your name, phone, email or exact location.</td></tr>
       <tr><td>Expo</td><td>Delivers app notifications</td><td>A notification ID for your device and the notification text</td></tr>

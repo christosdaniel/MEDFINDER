@@ -25,7 +25,8 @@ Design references: [use case diagram](docs/diagrams/use_case_diagram.drawio), [a
 - **Compare** every pharmacy that stocks a medicine: price, stock level (Available / Low / Out), distance, delivery fee, and a map. Sort by nearest or cheapest.
 - **Pharmacy page**: profile picture, bio, address, opening hours, phone/WhatsApp, map, directions, and the full list of medicines with photos, prices and stock (tap a photo to enlarge).
 - **Profile picture**: take a photo or pick one from the gallery.
-- **Order** from one pharmacy: pickup or delivery, cash or Mobile Money, notes.
+- **Order** from one pharmacy: pickup or delivery, notes.
+- **Pay in the app** with Mobile Money or card through Paystack (the money goes straight to the pharmacy), or cash at pickup / on delivery when the pharmacy's rider collects cash. The order reaches the pharmacy only once it's paid; refunds are automatic if it doesn't go ahead; a receipt is emailed. Turn it on in the admin console (*App control → Payments in the app*) after setting `PAYSTACK_SECRET_KEY` on Render.
 - **Order with a prescription**: take a photo or upload a picture or PDF, list the medicines, and see which pharmacies have everything (price, distance, delivery). Attaching a prescription is optional; the pharmacist records a decision (checked, approved without, or declined with a reason) before accepting any order with a prescription medicine. Saved under *Profile → My prescriptions*; stored encrypted.
 - **Track orders** live: placed → accepted → preparing → ready / on the way → completed. Cancel while still pending.
 - **Restock alerts**: "Notify me when available" when no pharmacy has a medicine.
@@ -45,6 +46,7 @@ Design references: [use case diagram](docs/diagrams/use_case_diagram.drawio), [a
   - Upload **Excel (.xlsx), CSV, or Microsoft Access (.mdb / .accdb)**. Columns are detected automatically (e.g. "Drug Name", "Selling Price", "Qty on hand") with a preview and manual column mapping. Choose *update listed medicines* or *full stock take*.
   - **Automatic sync**: run the Stock Sync agent on the pharmacy computer. It watches the stock file and uploads it every time it is saved, using a private sync key.
 - **Orders**: new, in progress and history. Each order shows the **patient's name, phone (call / WhatsApp / SMS), email, delivery address and directions**. Accept or decline, then mark preparing, ready / out for delivery, completed. Stock is reserved when an order is accepted. Orders with a prescription medicine show the attached prescription (or "no prescription attached"); record **Prescription checked**, **Approve without prescription** or **Decline prescription** before accepting.
+- **Payouts**: add the Mobile Money wallet or bank account where payments in the app are sent (needs your password, and your two-step code if it is on; you are emailed on every change), and see each payment with Paystack's fee, any commission and your share. Orders paid in the app show **Paid in app**. In *Pharmacy profile* choose whether your rider collects cash on delivery.
 - **Subscription** (monthly plan, free trial, billing history) and **profile** settings.
 
 ### Admin console

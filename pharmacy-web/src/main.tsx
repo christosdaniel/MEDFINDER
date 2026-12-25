@@ -17,6 +17,7 @@ import Stock from './pages/Stock';
 import ImportStock from './pages/ImportStock';
 import Orders from './pages/Orders';
 import Subscription from './pages/Subscription';
+import Payouts from './pages/Payouts';
 import Profile from './pages/Profile';
 
 function App() {
@@ -32,6 +33,7 @@ function App() {
         <Route path="stock" element={<Stock />} />
         <Route path="stock/import" element={<ImportStock />} />
         <Route path="subscription" element={<Subscription />} />
+        <Route path="payouts" element={<Payouts />} />
         <Route path="profile" element={<Profile />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>

@@ -127,7 +127,8 @@ export type Match = {
 
 export type Order = {
   id: number; code: string; status: string; statusText: string; method: 'pickup' | 'delivery'; deliveryAddress: string | null;
-  paymentMethod: string; paymentStatus: string; subtotal: number; deliveryFee: number; total: number; note: string | null; pharmacyNote: string | null;
+  paymentMethod: 'cash' | 'momo' | 'online' | string; paymentStatus: string; paidAt?: string | null; paymentChannel?: string | null; paymentReference?: string | null; refundStatus?: 'pending' | 'refunded' | 'failed' | null;
+  subtotal: number; deliveryFee: number; total: number; note: string | null; pharmacyNote: string | null;
   createdAt: string; updatedAt: string; canCancel: boolean;
   items: { medicineId: number; name: string; strength: string; unitPrice: number; quantity: number; imageId?: number | null; requiresPrescription?: boolean }[];
   rx?: OrderRx;

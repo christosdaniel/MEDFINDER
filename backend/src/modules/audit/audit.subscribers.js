@@ -6,6 +6,7 @@ const AUDITED = [
   'auth.2fa_enabled', 'auth.2fa_disabled', 'auth.session_revoked',
   'file.uploaded', 'file.viewed', 'admin.reset_2fa',
   'prescription.uploaded', 'prescription.checked', 'prescription.approved_without', 'prescription.rejected',
+  'payout.account_changed', 'payment.confirmed', 'payment.mismatch', 'payment.refund_started', 'payment.refund_failed',
 ];
 const SECRET_KEYS = /code|password|secret|token|otp/i;
 const scrub = (details) => (details ? Object.fromEntries(Object.entries(details).filter(([k]) => !SECRET_KEYS.test(k) || k === 'channel')) : null);

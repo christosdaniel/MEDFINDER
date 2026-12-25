@@ -7,6 +7,9 @@ import { db, tx, getSetting } from '../db.js';
 import { decidePrescription } from '../modules/prescriptions/decision.js';
 import { pharmacyAuthRoutes } from '../modules/identity/pharmacy-auth.routes.js';
 import { securityRoutes } from '../modules/identity/security.routes.js';
+import { payouts } from '../modules/payments/index.js';
+import { bus } from '../core/events.js';
+import { payoutRoutes } from '../modules/payments/payouts.routes.js';
 import { changePassword } from '../modules/identity/login.js';
 import { POLICY_VERSION } from '../modules/privacy/policy-version.js';
 import { privacyRoutes } from '../modules/privacy/privacy.routes.js';
@@ -14,7 +17,7 @@ import { hashPassword, checkPassword, requireAuth, rateLimit } from '../lib/auth
 import { validate, normalizePhone, PHONE_RE, EMAIL_RE, bad, notFound, forbidden, HttpError } from '../lib/http.js';
 import { notify, fireRestockAlerts, lowStockCheck } from '../lib/notify.js';
 import { readStockFile, detectMapping, normaliseRows, applyStock, upsertMedicine, COLUMN_ALIASES } from '../lib/stockImport.js';
-import { loadOrder, loadOrders, serializeOrder, nextStatuses, ORDER_STATUS_TEXT } from './orders-common.js';
+import { loadOrder, loadOrders, serializeOrder, nextStatuses, ORDER_STATUS_TEXT, PHARMACY_SEES, pharmacySees } from './orders-common.js';
 import { imageUpload, saveImage, copyImage, deleteImage } from '../lib/images.js';
 import { suggestPhotos, importPhoto, enqueuePhotoLookup, creditText } from '../lib/photoLookup.js';
 import { stockLabel } from './public.js';
@@ -48,6 +51,7 @@ export function pharmacyProfile(p) {
     offersDelivery: !!p.offers_delivery,
     deliveryFee: p.delivery_fee,
     deliveryRadiusKm: p.delivery_radius_km,
+    riderCollectsCash: p.rider_collects_cash !== 0,
     approvalStatus: p.approval_status,
     rejectionReason: p.rejection_reason,
     subscriptionStatus: p.subscription_status,
@@ -79,11 +83,12 @@ const profileRules = {
   offersDelivery: { type: 'boolean' },
   deliveryFee: { type: 'number', min: 0, max: 1000 },
   deliveryRadiusKm: { type: 'number', min: 0, max: 200 },
+  riderCollectsCash: { type: 'boolean' },
 };
 const columnMap = {
   name: 'name', ownerName: 'owner_name', phone: 'phone', whatsapp: 'whatsapp', licenseNumber: 'license_number',
   address: 'address', area: 'area', city: 'city', region: 'region', lat: 'lat', lng: 'lng', bio: 'bio',
-  openingHours: 'opening_hours', offersDelivery: 'offers_delivery', deliveryFee: 'delivery_fee', deliveryRadiusKm: 'delivery_radius_km',
+  openingHours: 'opening_hours', offersDelivery: 'offers_delivery', deliveryFee: 'delivery_fee', deliveryRadiusKm: 'delivery_radius_km', riderCollectsCash: 'rider_collects_cash',
 };
 
 // ---------- Auth ----------
@@ -121,6 +126,7 @@ r.use('/auth', pharmacyAuthRoutes({
 r.use(requireAuth('pharmacy'));
 r.use('/security', securityRoutes('pharmacy'));
 r.use('/privacy', privacyRoutes('pharmacy'));
+r.use('/payouts', payoutRoutes({ payouts }));
 
 const me = async (req) => {
   const p = (await db.get('SELECT * FROM pharmacies WHERE id = ?', req.user.id));
@@ -205,14 +211,14 @@ r.get('/dashboard', async (req, res) => {
   const p = await me(req);
   const id = p.id;
   const one = async (sql, ...a) => (await db.get(sql, id, ...a));
-  const todayOrders = (await one(`SELECT COUNT(*) AS n, COALESCE(SUM(total),0) AS revenue FROM orders WHERE pharmacy_id = ? AND created_at::date = current_date AND status NOT IN ('cancelled','rejected')`));
-  const pending = (await one(`SELECT COUNT(*) AS n FROM orders WHERE pharmacy_id = ? AND status = 'pending'`)).n;
+  const todayOrders = (await one(`SELECT COUNT(*) AS n, COALESCE(SUM(total),0) AS revenue FROM orders WHERE pharmacy_id = ? AND ${PHARMACY_SEES} AND created_at::date = current_date AND status NOT IN ('cancelled','rejected')`));
+  const pending = (await one(`SELECT COUNT(*) AS n FROM orders WHERE pharmacy_id = ? AND status = 'pending' AND ${PHARMACY_SEES}`)).n;
   const active = (await one(`SELECT COUNT(*) AS n FROM orders WHERE pharmacy_id = ? AND status IN ('accepted','preparing','ready','out_for_delivery')`)).n;
   const monthRevenue = (await one(`SELECT COALESCE(SUM(total),0) AS v FROM orders WHERE pharmacy_id = ? AND status = 'completed' AND created_at >= date_trunc('month', now())`)).v;
   const stockItems = (await one(`SELECT COUNT(*) AS n FROM inventory WHERE pharmacy_id = ?`)).n;
   const lowStock = (await db.all(`SELECT i.id, m.name, m.strength, i.quantity, i.low_stock_threshold AS threshold FROM inventory i JOIN medicines m ON m.id = i.medicine_id WHERE i.pharmacy_id = ? AND i.quantity <= i.low_stock_threshold ORDER BY i.quantity LIMIT 8`, id));
-  const recent = (await loadOrders((await db.all('SELECT id FROM orders WHERE pharmacy_id = ? ORDER BY id DESC LIMIT 6', id)).map((o) => o.id))).map((o) => serializeOrder(o, { forPharmacy: true }));
-  const week = (await db.all(`SELECT to_char(created_at, 'YYYY-MM-DD') AS day, COUNT(*) AS orders, COALESCE(SUM(total),0) AS revenue FROM orders WHERE pharmacy_id = ? AND created_at >= current_date - 6 AND status NOT IN ('cancelled','rejected') GROUP BY day ORDER BY day`, id));
+  const recent = (await loadOrders((await db.all(`SELECT id FROM orders WHERE pharmacy_id = ? AND ${PHARMACY_SEES} ORDER BY id DESC LIMIT 6`, id)).map((o) => o.id))).map((o) => serializeOrder(o, { forPharmacy: true }));
+  const week = (await db.all(`SELECT to_char(created_at, 'YYYY-MM-DD') AS day, COUNT(*) AS orders, COALESCE(SUM(total),0) AS revenue FROM orders WHERE pharmacy_id = ? AND ${PHARMACY_SEES} AND created_at >= current_date - 6 AND status NOT IN ('cancelled','rejected') GROUP BY day ORDER BY day`, id));
   const waiting = (await db.all(`SELECT m.name, m.strength, COUNT(*) AS patients FROM restock_alerts ra JOIN medicines m ON m.id = ra.medicine_id
                               WHERE ra.notified_at IS NULL GROUP BY m.id ORDER BY patients DESC LIMIT 5`));
   res.json({
@@ -398,19 +404,19 @@ r.post('/sync-key/rotate', async (req, res) => {
 // ---------- Orders ----------
 r.get('/orders', async (req, res) => {
   const status = String(req.query.status || '');
-  let sql = 'SELECT id FROM orders WHERE pharmacy_id = ?';
+  let sql = `SELECT id FROM orders WHERE pharmacy_id = ? AND ${PHARMACY_SEES}`;
   const args = [req.user.id];
   if (status === 'active') sql += ` AND status IN ('pending','accepted','preparing','ready','out_for_delivery')`;
   else if (status === 'history') sql += ` AND status IN ('completed','cancelled','rejected')`;
   else if (ORDER_STATUS_TEXT[status]) { sql += ' AND status = ?'; args.push(status); }
   sql += ' ORDER BY id DESC LIMIT 200';
-  const counts = Object.fromEntries((await db.all('SELECT status, COUNT(*) AS n FROM orders WHERE pharmacy_id = ? GROUP BY status', req.user.id)).map((c) => [c.status, c.n]));
+  const counts = Object.fromEntries((await db.all(`SELECT status, COUNT(*) AS n FROM orders WHERE pharmacy_id = ? AND ${PHARMACY_SEES} GROUP BY status`, req.user.id)).map((c) => [c.status, c.n]));
   res.json({ counts, orders: (await loadOrders((await db.all(sql, ...args)).map((o) => o.id))).map((o) => serializeOrder(o, { forPharmacy: true })) });
 });
 
 r.get('/orders/:id', async (req, res) => {
   const o = await loadOrder(Number(req.params.id));
-  if (!o || o.pharmacy_id !== req.user.id) throw notFound('Order not found');
+  if (!o || o.pharmacy_id !== req.user.id || !pharmacySees(o)) throw notFound('Order not found');
   const history = (await db.get(`SELECT COUNT(*) AS n FROM orders WHERE patient_id = ? AND pharmacy_id = ? AND status = 'completed'`, o.patient_id, o.pharmacy_id)).n;
   res.json({ order: { ...serializeOrder(o, { forPharmacy: true }), patientCompletedOrders: history } });
 });
@@ -428,7 +434,7 @@ const PATIENT_MESSAGES = {
 r.post('/orders/:id/status', async (req, res) => {
   await requireApproved(req);
   const o = await loadOrder(Number(req.params.id));
-  if (!o || o.pharmacy_id !== req.user.id) throw notFound('Order not found');
+  if (!o || o.pharmacy_id !== req.user.id || !pharmacySees(o)) throw notFound('Order not found');
   const v = validate(req.body, { status: { required: true }, note: { max: 500 } });
   if (v.status === 'accepted' && o.rx_status === 'pending') throw bad('Record your prescription decision first');
   if (!nextStatuses(o).includes(v.status)) throw bad(`Cannot change from "${ORDER_STATUS_TEXT[o.status]}" to "${ORDER_STATUS_TEXT[v.status] || v.status}"`);
@@ -449,6 +455,7 @@ r.post('/orders/:id/status', async (req, res) => {
     (await db.run('INSERT INTO order_events (order_id, status, note) VALUES (?, ?, ?)', o.id, v.status, v.note ?? null));
   });
   if (v.status === 'accepted') await lowStockCheck(o.pharmacy_id, o.items.map((i) => i.medicine_id));
+  if (['rejected', 'cancelled'].includes(v.status)) await bus.emit('order.cancelled', { orderId: o.id });
   const [title, body] = PATIENT_MESSAGES[v.status](o, v.note);
   await notify('patient', o.patient_id, 'order', title, body, { orderId: o.id, status: v.status });
   res.json({ order: serializeOrder(await loadOrder(o.id), { forPharmacy: true }) });
@@ -458,7 +465,7 @@ r.post('/orders/:id/status', async (req, res) => {
 r.post('/orders/:id/prescription', async (req, res) => {
   await requireApproved(req);
   const o = await loadOrder(Number(req.params.id));
-  if (!o || o.pharmacy_id !== req.user.id) throw notFound('Order not found');
+  if (!o || o.pharmacy_id !== req.user.id || !pharmacySees(o)) throw notFound('Order not found');
   await decidePrescription(o, req.body || {}, { pharmacyId: req.user.id, ip: req.ip });
   res.json({ order: serializeOrder(await loadOrder(o.id), { forPharmacy: true }) });
 });

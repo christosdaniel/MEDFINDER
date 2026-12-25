@@ -1,6 +1,8 @@
 import { db } from '../db.js';
+import { notify } from '../lib/notify.js';
 
 export const ORDER_STATUS_TEXT = {
+  awaiting_payment: 'Waiting for payment',
   pending: 'Waiting for pharmacy',
   accepted: 'Accepted',
   preparing: 'Being prepared',
@@ -10,6 +12,19 @@ export const ORDER_STATUS_TEXT = {
   cancelled: 'Cancelled',
   rejected: 'Declined by pharmacy',
 };
+
+/** A pharmacy sees an order paid in the app only once it was paid (the order reached it). */
+export const PHARMACY_SEES = `(orders.payment_method <> 'online' OR EXISTS (SELECT 1 FROM order_events e WHERE e.order_id = orders.id AND e.status = 'pending'))`;
+export const pharmacySees = (o) => o.payment_method !== 'online' || o.events.some((e) => e.status === 'pending');
+
+/** Tell the pharmacy about a new order and confirm it to the patient. */
+export async function announceOrder(orderId, { paid = false } = {}) {
+  const o = await db.get(`SELECT o.*, p.name AS pharmacy_name, pt.first_name, pt.last_name FROM orders o JOIN pharmacies p ON p.id = o.pharmacy_id JOIN patients pt ON pt.id = o.patient_id WHERE o.id = ?`, orderId);
+  await notify('pharmacy', o.pharmacy_id, 'new_order', `New order ${o.code}`,
+    `${o.first_name} ${o.last_name} placed a ${o.method} order (GH₵ ${Number(o.total).toFixed(2)})${paid ? ', paid in the app' : ''}.`, { orderId: o.id });
+  await notify('patient', o.patient_id, 'order', `Order ${o.code} placed`,
+    paid ? `Payment received. ${o.pharmacy_name} will confirm your order shortly.` : `${o.pharmacy_name} will confirm your order shortly.`, { orderId: o.id });
+}
 
 /** Allowed next statuses for the pharmacy, by current status and method. */
 export function nextStatuses(order) {
@@ -87,6 +102,10 @@ export function serializeOrder(o, { forPatient = false, forPharmacy = false } = 
     deliveryLng: o.delivery_lng,
     paymentMethod: o.payment_method,
     paymentStatus: o.payment_status,
+    paidAt: o.paid_at ?? null,
+    paymentChannel: o.payment_channel ?? null,
+    paymentReference: o.payment_reference ?? null,
+    refundStatus: { refund_pending: 'pending', refunded: 'refunded', refund_failed: 'failed' }[o.payment_status] ?? null,
     subtotal: o.subtotal,
     deliveryFee: o.delivery_fee,
     total: o.total,
@@ -99,7 +118,7 @@ export function serializeOrder(o, { forPatient = false, forPharmacy = false } = 
     timeline: o.events.map((e) => ({ status: e.status, statusText: ORDER_STATUS_TEXT[e.status] || e.status, note: e.note, at: e.created_at })),
     pharmacy: { id: o.pharmacy_id, name: o.pharmacy_name, phone: o.pharmacy_phone, address: o.pharmacy_address, area: o.pharmacy_area, lat: o.pharmacy_lat, lng: o.pharmacy_lng, logoImageId: o.pharmacy_logo_image_id ?? null },
   };
-  if (forPatient) base.canCancel = ['pending', 'accepted'].includes(o.status);
+  if (forPatient) base.canCancel = ['awaiting_payment', 'pending', 'accepted'].includes(o.status);
   if (forPharmacy || !forPatient) {
     base.patient = { id: o.patient_id, name: `${o.first_name} ${o.last_name}`, phone: o.patient_phone, email: o.patient_email, address: o.patient_address, avatarImageId: o.patient_avatar_image_id ?? null };
     base.nextStatuses = nextStatuses(o);

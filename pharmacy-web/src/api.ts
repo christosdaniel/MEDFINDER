@@ -12,6 +12,7 @@ export type Pharmacy = {
   lastSyncAt: string | null; createdAt: string; approvedAt: string | null; logoImageId: number | null;
   coverImageId: number | null; brandColor: string | null;
   preferences: Partial<import('./appearance').Appearance>;
+  riderCollectsCash?: boolean;
   emailVerified?: boolean; twoFactor?: boolean; passwordWeak?: boolean; consentNeeded?: boolean;
 };
 
@@ -26,7 +27,7 @@ export type OrderRx = { status: 'none' | 'pending' | 'checked' | 'approved_witho
 export type Order = {
   id: number; code: string; status: string; statusText: string; method: 'pickup' | 'delivery';
   deliveryAddress: string | null; deliveryLat: number | null; deliveryLng: number | null;
-  paymentMethod: string; paymentStatus: string; subtotal: number; deliveryFee: number; total: number;
+  paymentMethod: string; paymentStatus: string; paidAt?: string | null; refundStatus?: 'pending' | 'refunded' | 'failed' | null; subtotal: number; deliveryFee: number; total: number;
   note: string | null; pharmacyNote: string | null; createdAt: string; updatedAt: string;
   items: { medicineId: number; name: string; strength: string; unitPrice: number; quantity: number; imageId: number | null; requiresPrescription?: boolean }[];
   rx: OrderRx;

@@ -52,7 +52,7 @@ export default function Orders() {
                     <td>{o.items.map((i) => `${i.name} ×${i.quantity}`).join(', ')}</td>
                     <td><span className="row" style={{ gap: 6 }}><Icon name={o.method === 'delivery' ? 'truck' : 'bag'} size={16} /><span style={{ textTransform: 'capitalize' }}>{o.method}</span></span></td>
                     <td className="num">{money(o.total)}</td>
-                    <td><span className="row wrap" style={{ gap: 6 }}><Badge>{o.status}</Badge>{o.rx?.status === 'pending' && <Badge tone="amber">{o.rx.fileId ? 'Prescription' : 'Prescription · no note'}</Badge>}</span></td>
+                    <td><span className="row wrap" style={{ gap: 6 }}><Badge>{o.status}</Badge>{o.rx?.status === 'pending' && <Badge tone="amber">{o.rx.fileId ? 'Prescription' : 'Prescription · no note'}</Badge>}{o.paidAt && <Badge tone="green">Paid in app</Badge>}</span></td>
                     <td><Icon name="arrow" size={18} /></td>
                   </tr>
                 ))}
@@ -133,7 +133,9 @@ function OrderDrawer({ id, onClose, onChanged }: { id: number; onClose: () => vo
                 </dl>
               )}
               <dl className="kv mt-s">
-                <dt>Payment</dt><dd>{o.paymentMethod === 'momo' ? 'Mobile Money' : 'Cash'} on {o.method === 'delivery' ? 'delivery' : 'pickup'} · <Badge tone={o.paymentStatus === 'paid' ? 'green' : 'grey'}>{o.paymentStatus}</Badge></dd>
+                <dt>Payment</dt><dd>{o.paymentMethod === 'online'
+                  ? <>Paid in the app{o.paidAt ? ` · ${fmtDateTime(o.paidAt)}` : ''} {o.refundStatus ? <Badge tone="amber">{o.refundStatus === 'refunded' ? 'Refunded' : o.refundStatus === 'pending' ? 'Refund started' : 'Refund in progress'}</Badge> : <Badge tone="green">Paid</Badge>}</>
+                  : <>{o.paymentMethod === 'momo' ? 'Mobile Money' : 'Cash'} on {o.method === 'delivery' ? 'delivery' : 'pickup'} · <Badge tone={o.paymentStatus === 'paid' ? 'green' : 'grey'}>{o.paymentStatus}</Badge></>}</dd>
                 {o.note && (<><dt>Patient note</dt><dd>{o.note}</dd></>)}
               </dl>
             </div>

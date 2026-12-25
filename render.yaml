@@ -50,6 +50,9 @@ services:
       # Encrypts prescriptions and insurance cards. 32 random bytes, base64. Keep a copy safe.
       - key: DATA_ENCRYPTION_KEY
         sync: false
+      # Paystack secret key (sk_test_… first, then sk_live_…). Paying in the app stays off without it.
+      - key: PAYSTACK_SECRET_KEY
+        sync: false
       # Set to "true" only on a paid AI plan that doesn't train on prompts.
       - key: AI_NO_TRAINING
         value: "false"

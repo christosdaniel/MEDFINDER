@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
 import { Text } from '../components/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -12,6 +12,7 @@ import { addPrescription, type RxSource } from '../lib/prescriptions';
 import MedicineIcon from '../components/MedicineIcon';
 import { useSession } from '../lib/session';
 import { colors, money, font } from '../lib/theme';
+import { payOrder, type PayOptions } from '../lib/payments';
 
 /** Choose pickup or delivery, payment, review and place the order. */
 export default function Checkout() {
@@ -29,7 +30,27 @@ export default function Checkout() {
       if (def) { setPicked(def); setAddress(def.address); }
     }).catch(() => {});
   }, []);
-  const [payment, setPayment] = useState<'cash' | 'momo'>('cash');
+  const [payment, setPayment] = useState<'cash' | 'momo' | 'online'>('cash');
+  const [opts, setOpts] = useState<PayOptions | null>(null);
+  const chosePay = useRef(false); // the patient tapped a way to pay
+  const pharmacyId = cart?.pharmacy.id;
+  useEffect(() => {
+    if (!pharmacyId) return;
+    let live = true;
+    api.get<PayOptions>(`/patient/payments/options?pharmacyId=${pharmacyId}&method=${method}`)
+      .then((o) => {
+        if (!live) return;
+        setOpts(o);
+        // Paying in the app is the default; keep the patient's own choice while it is still allowed.
+        setPayment((cur) => {
+          const allowed = cur === 'online' ? o.online : o.cash;
+          if (!chosePay.current || !allowed) return o.online ? 'online' : 'cash';
+          return cur;
+        });
+      })
+      .catch(() => live && setOpts({ online: false, cash: true, cashText: method === 'delivery' ? 'Pay on delivery' : 'Pay at pickup' }));
+    return () => { live = false; };
+  }, [pharmacyId, method]);
   const [address, setAddress] = useState(patient?.address || '');
   const [note, setNote] = useState('');
   const [error, setError] = useState('');
@@ -47,6 +68,7 @@ export default function Checkout() {
   const canDeliver = p.offersDelivery && features.delivery !== false;
   const subtotal = cart.items.reduce((t, i) => t + i.price * i.quantity, 0);
   const fee = method === 'delivery' ? p.deliveryFee : 0;
+  const noWayToPay = !!opts && !opts.online && !opts.cash;
 
   const place = async () => {
     setBusy(true); setError('');
@@ -65,6 +87,10 @@ export default function Checkout() {
       });
       if (method === 'delivery' && address && address !== patient?.address) api.patch('/patient/me', { address }).catch(() => {});
       clearCart();
+      if (payment === 'online') {
+        // If the patient closes the payment page, the order page offers "Pay now" again.
+        await payOrder(r.order.id).catch(() => {});
+      }
       router.replace({ pathname: '/order/[id]', params: { id: String(r.order.id), placed: '1' } });
     } catch (e: any) { setError(e.message); } finally { setBusy(false); }
   };
@@ -110,11 +136,15 @@ export default function Checkout() {
             </View>
           )}
 
-          <Text style={s.h3}>Payment</Text>
+          <Text style={s.h3}>How do you want to pay?</Text>
           <View style={{ flexDirection: 'row', gap: 12 }}>
-            <Option active={payment === 'cash'} icon="cash-outline" title="Cash" sub={method === 'pickup' ? 'Pay at pickup' : 'Pay on delivery'} onPress={() => setPayment('cash')} />
-            {features.momo_payments !== false && <Option active={payment === 'momo'} icon="phone-portrait-outline" title="Mobile Money" sub="Pay the pharmacy by MoMo" onPress={() => setPayment('momo')} />}
+            {opts?.online && <Option active={payment === 'online'} icon="phone-portrait-outline" title="Pay now in the app" sub="Mobile Money or card" onPress={() => { chosePay.current = true; setPayment('online'); }} />}
+            {(!opts || opts.cash) && <Option active={payment === 'cash'} icon="cash-outline" title={method === 'pickup' ? 'Cash at pickup' : 'Cash on delivery'} sub={method === 'pickup' ? 'Pay at the counter' : "Pay the pharmacy's rider"} onPress={() => { chosePay.current = true; setPayment('cash'); }} />}
+            {/* The old "pay the pharmacy by MoMo" stays only where paying in the app isn't on yet. */}
+            {opts && !opts.online && opts.cash && features.momo_payments !== false && <Option active={payment === 'momo'} icon="phone-portrait-outline" title="Mobile Money" sub="Pay the pharmacy by MoMo" onPress={() => { chosePay.current = true; setPayment('momo'); }} />}
           </View>
+          {noWayToPay && <ErrorBox text="Delivery isn't available from this pharmacy yet. Choose pickup." />}
+          {payment === 'online' && <Text style={[s.muted, { fontSize: 12 }]}>You'll pay on Paystack's secure page. MedFinder never sees your card details or MoMo PIN.</Text>}
           <Input label="Note for the pharmacy (optional)" value={note} onChangeText={setNote} placeholder="e.g. I'll come after 5pm" />
 
           <Card style={{ gap: 8 }}>
@@ -124,7 +154,7 @@ export default function Checkout() {
             <Row label="Total" value={money(subtotal + fee)} bold />
           </Card>
           {!!error && <ErrorBox text={error} />}
-          <Button title={`Place order · ${money(subtotal + fee)}`} onPress={place} loading={busy} disabled={features.maintenance_mode || (method === 'delivery' && address.trim().length < 5)} />
+          <Button title={payment === 'online' ? `Pay ${money(subtotal + fee)} now` : `Place order · ${money(subtotal + fee)}`} onPress={place} loading={busy} disabled={features.maintenance_mode || noWayToPay || !opts || (method === 'delivery' && address.trim().length < 5)} />
           <Text style={[s.muted, { textAlign: 'center', fontSize: 12 }]}>The pharmacy confirms your order and you'll get updates here. The pharmacist checks prescription medicines before preparing your order.</Text>
         </ScrollView>
       </KeyboardAvoidingView>
