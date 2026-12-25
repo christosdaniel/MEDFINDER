@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Linking, ScrollView, View } from 'react-native';
 import { Text } from '../../components/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -12,6 +12,7 @@ import { useApi } from '../../lib/session';
 import { colors, fmtDateTime, money, font } from '../../lib/theme';
 import { confirmBox, show } from '../../lib/dialog';
 import { RX_STATUS_TEXT } from '../../lib/prescriptions';
+import { payOrder, verifyPayment, PAID_BY, REFUND_TEXT } from '../../lib/payments';
 
 const PICKUP = ['pending', 'accepted', 'preparing', 'ready', 'completed'];
 const DELIVERY = ['pending', 'accepted', 'preparing', 'out_for_delivery', 'completed'];
@@ -30,6 +31,20 @@ export default function OrderScreen() {
     const t = setInterval(reload, 15000);
     return () => clearInterval(t);
   }, [live, reload]);
+
+  // Back from the payment page (web) or opened later: ask the server to check the payment once.
+  const checked = useRef(false);
+  useEffect(() => {
+    if (!o || o.status !== 'awaiting_payment' || checked.current) return;
+    checked.current = true;
+    verifyPayment(o.id).then((order) => setData({ order })).catch(() => {});
+  }, [o, setData]);
+  const [paying, setPaying] = useState(false);
+  const payNow = async () => {
+    if (!o) return;
+    setPaying(true);
+    try { setData({ order: await payOrder(o.id) }); } catch (e: any) { show('Could not open the payment page', e.message); } finally { setPaying(false); }
+  };
 
   const cancel = () => confirmBox('Cancel this order?', 'The pharmacy will be told you no longer need it.', async () => {
     try { const r = await api.post(`/patient/orders/${id}/cancel`); setData(r); } catch (e: any) { show('Could not cancel', e.message); }
@@ -54,6 +69,14 @@ export default function OrderScreen() {
           </View>
         )}
 
+        {o.status === 'awaiting_payment' && (
+          <Card style={{ gap: 10, borderColor: colors.amberText, borderWidth: 1.5 }}>
+            <View style={[s.row, { gap: 8 }]}><Ionicons name="time-outline" size={20} color={colors.amberText} /><Text style={[s.h3, { color: colors.amberText }]}>Waiting for payment</Text></View>
+            <Text style={s.muted}>{o.pharmacy.name} gets your order once it's paid. Unpaid orders are cancelled after 30 minutes.</Text>
+            <Button title={`Pay ${money(o.total)} now`} icon="phone-portrait-outline" loading={paying} onPress={payNow} />
+          </Card>
+        )}
+
         <Card style={{ gap: 14 }}>
           <View style={s.rowBetween}><Text style={s.h3}>Status</Text><Badge label={o.statusText} tone={failed ? 'red' : o.status === 'completed' ? 'green' : 'blue'} /></View>
           {!!o.rx && RX_STATUS_TEXT[o.rx.status] && (
@@ -62,7 +85,19 @@ export default function OrderScreen() {
               <Text style={{ flex: 1, fontFamily: font.semibold, color: o.rx.status === 'pending' ? colors.amberText : colors.green3 }}>{RX_STATUS_TEXT[o.rx.status]}{o.rx.status === 'pending' && !o.rx.fileId ? ' (no prescription attached)' : ''}</Text>
             </View>
           )}
-          {failed ? (
+          {o.paidAt && (
+            <View style={[s.row, { gap: 8 }]}>
+              <Ionicons name="receipt-outline" size={18} color={colors.green3} />
+              <Text style={{ flex: 1, color: colors.green3, fontFamily: font.semibold }}>Paid {money(o.total)} by {PAID_BY[o.paymentChannel || ''] || 'Mobile Money'} · {fmtDateTime(o.paidAt)}{o.paymentReference ? `\nRef ${o.paymentReference}` : ''}</Text>
+            </View>
+          )}
+          {o.refundStatus && (
+            <View style={[s.row, { gap: 8 }]}>
+              <Ionicons name="arrow-undo-outline" size={18} color={o.refundStatus === 'refunded' ? colors.green3 : colors.amberText} />
+              <Text style={{ flex: 1, fontFamily: font.semibold, color: o.refundStatus === 'refunded' ? colors.green3 : colors.amberText }}>{REFUND_TEXT[o.refundStatus]}</Text>
+            </View>
+          )}
+          {o.status === 'awaiting_payment' ? null : failed ? (
             <View style={{ gap: 6 }}>
               <Text style={s.body}>{o.status === 'rejected' ? 'The pharmacy could not fill this order.' : 'This order was cancelled.'}</Text>
               {o.pharmacyNote && <Text style={s.muted}>Pharmacy note: {o.pharmacyNote}</Text>}
@@ -100,7 +135,7 @@ export default function OrderScreen() {
 
         <Card style={{ gap: 8 }}>
           <Text style={s.h3}>{o.method === 'delivery' ? 'Delivery to' : 'Pickup'}</Text>
-          <Text style={s.muted}>{o.method === 'delivery' ? o.deliveryAddress : 'Collect at the pharmacy'} · {o.paymentMethod === 'momo' ? 'Mobile Money' : 'Cash'}</Text>
+          <Text style={s.muted}>{o.method === 'delivery' ? o.deliveryAddress : 'Collect at the pharmacy'} · {o.paymentMethod === 'online' ? (o.paidAt ? 'Paid in the app' : 'Pay in the app') : o.paymentMethod === 'momo' ? 'Mobile Money' : 'Cash'}</Text>
           <View style={s.divider} />
           {o.items.map((i) => (
             <View key={i.medicineId} style={s.rowBetween}><View style={[s.row, { flex: 1 }]}><MedicineIcon name={i.name} imageId={i.imageId} size={36} /><Text style={[s.body, { flex: 1 }]}>{i.name} {i.strength} × {i.quantity}</Text></View><Text style={s.body}>{money(i.unitPrice * i.quantity)}</Text></View>
