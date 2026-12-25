@@ -7,6 +7,8 @@ import { db, tx, getSetting } from '../db.js';
 import { decidePrescription } from '../modules/prescriptions/decision.js';
 import { pharmacyAuthRoutes } from '../modules/identity/pharmacy-auth.routes.js';
 import { securityRoutes } from '../modules/identity/security.routes.js';
+import { payouts } from '../modules/payments/index.js';
+import { payoutRoutes } from '../modules/payments/payouts.routes.js';
 import { changePassword } from '../modules/identity/login.js';
 import { POLICY_VERSION } from '../modules/privacy/policy-version.js';
 import { privacyRoutes } from '../modules/privacy/privacy.routes.js';
@@ -48,6 +50,7 @@ export function pharmacyProfile(p) {
     offersDelivery: !!p.offers_delivery,
     deliveryFee: p.delivery_fee,
     deliveryRadiusKm: p.delivery_radius_km,
+    riderCollectsCash: p.rider_collects_cash !== 0,
     approvalStatus: p.approval_status,
     rejectionReason: p.rejection_reason,
     subscriptionStatus: p.subscription_status,
@@ -79,11 +82,12 @@ const profileRules = {
   offersDelivery: { type: 'boolean' },
   deliveryFee: { type: 'number', min: 0, max: 1000 },
   deliveryRadiusKm: { type: 'number', min: 0, max: 200 },
+  riderCollectsCash: { type: 'boolean' },
 };
 const columnMap = {
   name: 'name', ownerName: 'owner_name', phone: 'phone', whatsapp: 'whatsapp', licenseNumber: 'license_number',
   address: 'address', area: 'area', city: 'city', region: 'region', lat: 'lat', lng: 'lng', bio: 'bio',
-  openingHours: 'opening_hours', offersDelivery: 'offers_delivery', deliveryFee: 'delivery_fee', deliveryRadiusKm: 'delivery_radius_km',
+  openingHours: 'opening_hours', offersDelivery: 'offers_delivery', deliveryFee: 'delivery_fee', deliveryRadiusKm: 'delivery_radius_km', riderCollectsCash: 'rider_collects_cash',
 };
 
 // ---------- Auth ----------
@@ -121,6 +125,7 @@ r.use('/auth', pharmacyAuthRoutes({
 r.use(requireAuth('pharmacy'));
 r.use('/security', securityRoutes('pharmacy'));
 r.use('/privacy', privacyRoutes('pharmacy'));
+r.use('/payouts', payoutRoutes({ payouts }));
 
 const me = async (req) => {
   const p = (await db.get('SELECT * FROM pharmacies WHERE id = ?', req.user.id));

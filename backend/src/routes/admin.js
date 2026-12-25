@@ -12,6 +12,7 @@ import { hashPassword, checkPassword, requireAuth, rateLimit } from '../lib/auth
 import { validate, EMAIL_RE, bad, notFound, HttpError } from '../lib/http.js';
 import { notify } from '../lib/notify.js';
 import { pharmacyProfile } from './pharmacy.js';
+import { payouts } from '../modules/payments/index.js';
 import { patientProfile } from './patient.js';
 import { loadOrder, loadOrders, serializeOrder } from './orders-common.js';
 import { imageUpload, saveImage, deleteImage } from '../lib/images.js';
@@ -219,13 +220,16 @@ r.get('/settings', async (_req, res) => {
   res.json({ settings: Object.fromEntries((await db.all('SELECT key, value FROM settings')).map((s) => [s.key, s.value])) });
 });
 r.patch('/settings', async (req, res) => {
-  const allowed = ['subscription_price_ghs', 'trial_days', 'support_phone', 'min_app_version'];
+  const allowed = ['subscription_price_ghs', 'trial_days', 'support_phone', 'min_app_version', 'commission_percent'];
+  const b = req.body || {};
+  if (b.commission_percent !== undefined && !(Number(b.commission_percent) >= 0 && Number(b.commission_percent) <= 30)) throw bad('Commission must be between 0 and 30 percent');
   for (const [k, val] of Object.entries(req.body || {})) {
     if (!allowed.includes(k)) continue;
     if (['subscription_price_ghs', 'trial_days'].includes(k) && !(Number(val) >= 0)) throw bad(`${k} must be a number`);
     await db.run('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value', k, String(val));
   }
   await audit(req, 'settings.update', null, req.body);
+  if (b.commission_percent !== undefined) await payouts.applyCommission();
   res.json({ ok: true });
 });
 
