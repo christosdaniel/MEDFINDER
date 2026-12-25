@@ -5,19 +5,23 @@ import * as Location from 'expo-location';
 import { api, auth, type Patient, type PharmacySummary } from './api';
 import { getItem, setItem } from './storage';
 import { usePrefs } from './prefs';
+import type { Picked } from './places';
 
 const CART_KEY = 'mf_cart';
+const PLACE_KEY = 'mf_place';
+const RECENT_KEY = 'mf_recent_places';
 
 export type CartItem = { medicineId: number; name: string; strength: string; price: number; quantity: number; imageId?: number | null; requiresPrescription?: boolean };
 /** prescriptionId: a saved prescription attached to this order (optional). */
 export type Cart = { pharmacy: PharmacySummary; items: CartItem[]; prescriptionId?: number | null } | null;
-type Coords = { lat: number; lng: number; source: 'gps' | 'profile' | 'default' };
+/** Where pharmacies are looked for. picked: chosen in the location picker (label shown in the Home header). */
+export type Coords = { lat: number; lng: number; source: 'gps' | 'profile' | 'default' | 'picked'; label?: string; address?: string };
 
 // Fallback when location is unavailable: central Accra.
 const ACCRA: Coords = { lat: 5.5600, lng: -0.2057, source: 'default' };
 
-export type AppConfig = { aiTestMode: boolean; policyVersion: string; privacyUrl: string; termsUrl: string };
-const DEFAULT_CONFIG: AppConfig = { aiTestMode: false, policyVersion: '', privacyUrl: 'https://christosdaniel.github.io/MEDFINDER/privacy.html', termsUrl: 'https://christosdaniel.github.io/MEDFINDER/terms.html' };
+export type AppConfig = { aiTestMode: boolean; policyVersion: string; privacyUrl: string; termsUrl: string; mapsWebKey: string | null };
+const DEFAULT_CONFIG: AppConfig = { aiTestMode: false, policyVersion: '', mapsWebKey: null, privacyUrl: 'https://christosdaniel.github.io/MEDFINDER/privacy.html', termsUrl: 'https://christosdaniel.github.io/MEDFINDER/terms.html' };
 
 type Ctx = {
   ready: boolean;
@@ -28,6 +32,9 @@ type Ctx = {
   lastPhone: string | null;
   coords: Coords;
   refreshLocation: () => Promise<void>;
+  /** A place from the picker, or 'gps' to go back to the phone's location. Remembered on this phone. */
+  setPlace: (p: Picked | 'gps') => void;
+  recentPlaces: Picked[];
   q: string; // "?lat=..&lng=.." for API calls
   features: Record<string, boolean>;
   announcements: { id: number; title: string; body: string }[];
@@ -49,6 +56,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [patient, setPatient] = useState<Patient | null>(null);
   const [lastPhone, setLastPhone] = useState<string | null>(null);
   const [coords, setCoords] = useState<Coords>(ACCRA);
+  const [recentPlaces, setRecent] = useState<Picked[]>([]);
+  const picked = useRef(false); // a chosen place wins over GPS until the patient asks for their location again
   const [features, setFeatures] = useState<Record<string, boolean>>({});
   const [announcements, setAnnouncements] = useState<Ctx['announcements']>([]);
   const [supportPhone, setSupportPhone] = useState<string | null>(null);
@@ -66,6 +75,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const { status } = await Location.requestForegroundPermissionsAsync();
       if (status !== 'granted') return;
       const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+      if (picked.current) return;
       setCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude, source: 'gps' });
       // Remember the last location on the profile so the home feed works offline-first next time.
       if (auth.get()) api.patch('/patient/me', { lat: pos.coords.latitude, lng: pos.coords.longitude }).catch(() => {});
@@ -80,9 +90,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       // Keep the cart if the app is closed or the web page is refreshed.
       try { const saved = await getItem(CART_KEY); if (saved) setCart(JSON.parse(saved)); } catch { /* ignore */ }
       cartLoaded.current = true;
+      try {
+        const place = await getItem(PLACE_KEY); if (place) { const p = JSON.parse(place) as Picked; picked.current = true; setCoords({ lat: p.lat, lng: p.lng, source: 'picked', label: p.label, address: p.address }); }
+        const recent = await getItem(RECENT_KEY); if (recent) setRecent(JSON.parse(recent));
+      } catch { /* ignore */ }
       api.get('/config?app=patient').then((c) => {
         setFeatures(c.features); setAnnouncements(c.announcements); setSupportPhone(c.settings?.supportPhone ?? null);
-        setConfig({ aiTestMode: !!c.aiTestMode, policyVersion: c.policyVersion ?? '', privacyUrl: c.privacyUrl ?? DEFAULT_CONFIG.privacyUrl, termsUrl: c.termsUrl ?? DEFAULT_CONFIG.termsUrl });
+        setConfig({ aiTestMode: !!c.aiTestMode, policyVersion: c.policyVersion ?? '', mapsWebKey: c.mapsWebKey ?? null, privacyUrl: c.privacyUrl ?? DEFAULT_CONFIG.privacyUrl, termsUrl: c.termsUrl ?? DEFAULT_CONFIG.termsUrl });
       }).catch(() => {});
       const t = await auth.load();
       if (t) {
@@ -90,7 +104,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           const { patient: p } = await api.get('/patient/me');
           setPatient(p);
           adopt(p.preferences);
-          if (p.lat && p.lng) setCoords({ lat: p.lat, lng: p.lng, source: 'profile' });
+          if (p.lat && p.lng && !picked.current) setCoords({ lat: p.lat, lng: p.lng, source: 'profile' });
         } catch { /* token expired */ }
       }
       setReady(true);
@@ -109,6 +123,24 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     if (p.lat && p.lng && coords.source === 'default') setCoords({ lat: p.lat, lng: p.lng, source: 'profile' });
     refreshLocation();
   }, [coords.source, refreshLocation, adopt]);
+
+  const setPlace = useCallback((p: Picked | 'gps') => {
+    if (p === 'gps' || p.current) {
+      picked.current = false;
+      setItem(PLACE_KEY, null).catch(() => {});
+      if (p !== 'gps') setCoords({ lat: p.lat, lng: p.lng, source: 'gps' });
+      refreshLocation();
+      return;
+    }
+    picked.current = true;
+    setCoords({ lat: p.lat, lng: p.lng, source: 'picked', label: p.label, address: p.address });
+    setItem(PLACE_KEY, JSON.stringify(p)).catch(() => {});
+    setRecent((list) => {
+      const next = [p, ...list.filter((x) => Math.abs(x.lat - p.lat) > 1e-4 || Math.abs(x.lng - p.lng) > 1e-4)].slice(0, 5);
+      setItem(RECENT_KEY, JSON.stringify(next)).catch(() => {});
+      return next;
+    });
+  }, [refreshLocation]);
 
   const signOut = useCallback(async () => {
     // End the session on the server too; if offline, the token is still forgotten here.
@@ -142,10 +174,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const q = `lat=${coords.lat}&lng=${coords.lng}`;
   const value = useMemo<Ctx>(() => ({
-    ready, patient, signIn, signOut, setPatient, lastPhone, coords, refreshLocation, q, features, announcements, supportPhone, config,
+    ready, patient, signIn, signOut, setPatient, lastPhone, coords, refreshLocation, setPlace, recentPlaces, q, features, announcements, supportPhone, config,
     cart, addToCart, setQty, clearCart: () => setCart(null), startCart, setPrescription,
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [ready, patient, signIn, signOut, lastPhone, coords, refreshLocation, q, features, announcements, supportPhone, config, cart]);
+  }), [ready, patient, signIn, signOut, lastPhone, coords, refreshLocation, setPlace, recentPlaces, q, features, announcements, supportPhone, config, cart]);
 
   return <SessionCtx.Provider value={value}>{children}</SessionCtx.Provider>;
 }
