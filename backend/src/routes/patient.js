@@ -19,6 +19,7 @@ import { privacy } from '../modules/privacy/index.js';
 import { privacyRoutes } from '../modules/privacy/privacy.routes.js';
 import { POLICY_VERSION } from '../modules/privacy/policy-version.js';
 import { chat as assistantChat } from '../lib/assistant.js';
+import { prescriptionRoutes } from '../modules/prescriptions/prescriptions.routes.js';
 
 const r = Router();
 
@@ -57,6 +58,7 @@ r.use('/auth', patientAuthRoutes({
 r.use(requireAuth('patient'));
 r.use('/security', securityRoutes('patient'));
 r.use('/privacy', privacyRoutes('patient'));
+r.use('/prescriptions', prescriptionRoutes());
 
 const me = async (req) => (await db.get('SELECT * FROM patients WHERE id = ?', req.user.id));
 

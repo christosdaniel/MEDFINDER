@@ -385,6 +385,22 @@ BEGIN
   END IF;
 END $$;
 
+-- Phase 2: prescriptions (the file itself lives encrypted in private_files).
+CREATE TABLE IF NOT EXISTS prescriptions (
+  id SERIAL PRIMARY KEY,
+  patient_id INTEGER NOT NULL REFERENCES patients(id),
+  file_id TEXT NOT NULL,
+  mime TEXT,
+  label TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  deleted_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_prescriptions_patient ON prescriptions (patient_id) WHERE deleted_at IS NULL;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS prescription_id INTEGER REFERENCES prescriptions(id);
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS rx_status TEXT NOT NULL DEFAULT 'none';  -- none | pending | checked | approved_without | rejected
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS rx_reason TEXT;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS rx_checked_at TIMESTAMPTZ;
+
 -- Supabase exposes the public schema through its web API (PostgREST) to anyone
 -- holding the project's anon key. Only the MedFinder server should touch this
 -- data, so: row level security on with no policies (blocks the API roles), and
