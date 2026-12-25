@@ -25,6 +25,10 @@ export function createPrivacyService({ db, sessions, files, bus, loadOrders, ser
         favorites: await db.all('SELECT ph.name AS pharmacy, f.created_at AS "createdAt" FROM favorites f JOIN pharmacies ph ON ph.id = f.pharmacy_id WHERE f.patient_id = ?', id),
         restockAlerts: await db.all('SELECT m.name AS medicine, r.created_at AS "createdAt", r.notified_at AS "notifiedAt" FROM restock_alerts r JOIN medicines m ON m.id = r.medicine_id WHERE r.patient_id = ?', id),
         prescriptions: (await prescriptions.list(id)).map(({ label, mime, createdAt }) => ({ label, type: mime === 'application/pdf' ? 'PDF' : 'Photo', createdAt })),
+        // Payments made in the app: never card details or account numbers (Paystack holds those).
+        payments: (await db.all(`SELECT o.code, p.amount_pesewas, p.channel, p.status, p.refund_status, p.paid_at FROM payments p JOIN orders o ON o.id = p.order_id
+          WHERE o.patient_id = ? AND p.status = 'success' ORDER BY p.id DESC`, id)).map((r) => ({ orderCode: r.code, amount: r.amount_pesewas / 100,
+          method: r.channel === 'card' ? 'Card' : 'Mobile Money', status: 'Paid', refundStatus: r.refund_status, paidAt: r.paid_at })),
         recentSearches: await db.all('SELECT query, created_at AS "createdAt" FROM recent_searches WHERE patient_id = ? ORDER BY id DESC', id),
         sessions: (await sessions.list('patient', id)).map(({ device, createdAt, lastSeenAt }) => ({ device, createdAt, lastSeenAt })),
       };

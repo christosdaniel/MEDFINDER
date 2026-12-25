@@ -355,3 +355,15 @@ test('cash orders are never refunded', async () => {
   assert.equal(getGateway().calls.filter((c) => c.op === 'refund').length, before);
   assert.equal((await seen(cash.id)).refundStatus, null);
 });
+
+test('privacy export lists payments without card or account data', async () => {
+  const r = await call('GET', '/patient/privacy/export', { token: S.t1 });
+  assert.equal(r.status, 200);
+  const list = r.body.payments;
+  assert.ok(Array.isArray(list) && list.length >= 3, 'payments listed');
+  const one = list.find((p) => p.orderCode === S.paid.code);
+  assert.deepEqual(Object.keys(one).sort(), ['amount', 'method', 'orderCode', 'paidAt', 'refundStatus', 'status']);
+  assert.equal(one.amount, 10);
+  assert.equal(one.method, 'Mobile Money');
+  assert.ok(!JSON.stringify(list).includes('ACCT_'));
+});
