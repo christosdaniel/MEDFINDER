@@ -35,6 +35,7 @@ export async function decidePrescription(o, { decision, reason, note }, { pharma
   });
   await bus.emit(`prescription.${decision}`, { actorType: 'pharmacy', actorId: pharmacyId, target: `order:${o.id}`, details: decision === 'rejected' ? { reason } : null, ip });
   if (decision === 'rejected') {
+    await bus.emit('order.cancelled', { orderId: o.id });
     await notify('patient', o.patient_id, 'prescription_rejected', `Order ${o.code} declined`, `${o.pharmacy_name}: ${text}`, { orderId: o.id });
   } else {
     await notify('patient', o.patient_id, 'prescription_checked', `Prescription approved for ${o.code}`,

@@ -8,6 +8,7 @@ import { decidePrescription } from '../modules/prescriptions/decision.js';
 import { pharmacyAuthRoutes } from '../modules/identity/pharmacy-auth.routes.js';
 import { securityRoutes } from '../modules/identity/security.routes.js';
 import { payouts } from '../modules/payments/index.js';
+import { bus } from '../core/events.js';
 import { payoutRoutes } from '../modules/payments/payouts.routes.js';
 import { changePassword } from '../modules/identity/login.js';
 import { POLICY_VERSION } from '../modules/privacy/policy-version.js';
@@ -454,6 +455,7 @@ r.post('/orders/:id/status', async (req, res) => {
     (await db.run('INSERT INTO order_events (order_id, status, note) VALUES (?, ?, ?)', o.id, v.status, v.note ?? null));
   });
   if (v.status === 'accepted') await lowStockCheck(o.pharmacy_id, o.items.map((i) => i.medicine_id));
+  if (['rejected', 'cancelled'].includes(v.status)) await bus.emit('order.cancelled', { orderId: o.id });
   const [title, body] = PATIENT_MESSAGES[v.status](o, v.note);
   await notify('patient', o.patient_id, 'order', title, body, { orderId: o.id, status: v.status });
   res.json({ order: serializeOrder(await loadOrder(o.id), { forPharmacy: true }) });

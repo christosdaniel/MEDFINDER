@@ -105,6 +105,7 @@ export function serializeOrder(o, { forPatient = false, forPharmacy = false } = 
     paidAt: o.paid_at ?? null,
     paymentChannel: o.payment_channel ?? null,
     paymentReference: o.payment_reference ?? null,
+    refundStatus: { refund_pending: 'pending', refunded: 'refunded', refund_failed: 'failed' }[o.payment_status] ?? null,
     subtotal: o.subtotal,
     deliveryFee: o.delivery_fee,
     total: o.total,
@@ -117,7 +118,7 @@ export function serializeOrder(o, { forPatient = false, forPharmacy = false } = 
     timeline: o.events.map((e) => ({ status: e.status, statusText: ORDER_STATUS_TEXT[e.status] || e.status, note: e.note, at: e.created_at })),
     pharmacy: { id: o.pharmacy_id, name: o.pharmacy_name, phone: o.pharmacy_phone, address: o.pharmacy_address, area: o.pharmacy_area, lat: o.pharmacy_lat, lng: o.pharmacy_lng, logoImageId: o.pharmacy_logo_image_id ?? null },
   };
-  if (forPatient) base.canCancel = ['pending', 'accepted'].includes(o.status);
+  if (forPatient) base.canCancel = ['awaiting_payment', 'pending', 'accepted'].includes(o.status);
   if (forPharmacy || !forPatient) {
     base.patient = { id: o.patient_id, name: `${o.first_name} ${o.last_name}`, phone: o.patient_phone, email: o.patient_email, address: o.patient_address, avatarImageId: o.patient_avatar_image_id ?? null };
     base.nextStatuses = nextStatuses(o);

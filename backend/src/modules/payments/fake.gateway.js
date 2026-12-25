@@ -8,6 +8,7 @@ export function fakeGateway() {
     name: 'fake',
     calls: [],
     failRefunds: false,
+    refundResult: 'processed',
     async initialize(args) {
       g.calls.push({ op: 'initialize', args });
       tx.set(args.reference, { amount: args.amount, status: 'pending' });
@@ -29,7 +30,7 @@ export function fakeGateway() {
     async refund(reference) {
       g.calls.push({ op: 'refund', args: { reference } });
       if (g.failRefunds) throw new Error('Refund refused');
-      return { status: 'processed' };
+      return { status: g.refundResult };
     },
     async listBanks(type) {
       return type === 'bank' ? [{ code: 'GCB', name: 'GCB Bank' }, { code: 'ECO', name: 'Ecobank Ghana' }]

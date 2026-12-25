@@ -12,7 +12,7 @@ import { hashPassword, checkPassword, requireAuth, rateLimit } from '../lib/auth
 import { validate, EMAIL_RE, bad, notFound, HttpError } from '../lib/http.js';
 import { notify } from '../lib/notify.js';
 import { pharmacyProfile } from './pharmacy.js';
-import { payouts } from '../modules/payments/index.js';
+import { payouts, paymentsRepo } from '../modules/payments/index.js';
 import { patientProfile } from './patient.js';
 import { loadOrder, loadOrders, serializeOrder } from './orders-common.js';
 import { imageUpload, saveImage, deleteImage } from '../lib/images.js';
@@ -134,6 +134,13 @@ r.get('/orders', async (req, res) => {
     ? (await db.all('SELECT id FROM orders WHERE status = ? ORDER BY id DESC LIMIT 200', status))
     : (await db.all('SELECT id FROM orders ORDER BY id DESC LIMIT 200'));
   res.json({ orders: (await loadOrders(rows.map((o) => o.id))).map((o) => serializeOrder(o)) });
+});
+
+// ---------- Payments in the app ----------
+r.get('/payments', async (req, res) => {
+  const rows = await paymentsRepo.all(String(req.query.status || ''));
+  res.json({ payments: rows.map((p) => ({ id: p.id, orderCode: p.order_code, pharmacy: p.pharmacy_name, amount: p.amount_pesewas / 100, reference: p.reference,
+    status: p.status, refundStatus: p.refund_status, channel: p.channel, commissionPercent: Number(p.commission_percent), paidAt: p.paid_at, createdAt: p.created_at })) });
 });
 
 // ---------- Complaints ----------

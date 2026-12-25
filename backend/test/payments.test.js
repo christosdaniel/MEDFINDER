@@ -246,3 +246,112 @@ test('old clients: cash and momo orders still work', async () => {
 test('the payments module exposes confirm for other modules', () => {
   assert.equal(typeof payments.confirm, 'function');
 });
+
+// ---------- Refunds ----------
+const paidOrder = async (extra = {}) => {
+  const o = await onlineOrder(S.t1, S.phA, extra);
+  const ref = await pay(o);
+  getGateway().complete(ref);
+  const v = await call('POST', `/patient/orders/${o.id}/pay/verify`, { token: S.t1 });
+  assert.equal(v.body.order.status, 'pending');
+  return { ...v.body.order, ref };
+};
+const refundCalls = (ref) => getGateway().calls.filter((c) => c.op === 'refund' && c.args.reference === ref).length;
+const seen = async (id) => (await call('GET', `/patient/orders/${id}`, { token: S.t1 })).body.order;
+
+test('refund when the pharmacy declines a paid order', async () => {
+  const o = await paidOrder();
+  const r = await call('POST', `/pharmacy/orders/${o.id}/status`, { token: S.tA, body: { status: 'rejected', note: 'Out of stock' } });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  const after = await seen(o.id);
+  assert.equal(after.paymentStatus, 'refunded');
+  assert.equal(after.refundStatus, 'refunded');
+  assert.equal(refundCalls(o.ref), 1);
+  assert.ok(await db.get(`SELECT 1 FROM notifications WHERE recipient_type = 'patient' AND recipient_id = ? AND body = ?`, S.p1, 'Refund started. It can take a few days to reach your MoMo or card.'));
+  assert.ok(await db.get(`SELECT 1 FROM audit_log WHERE action = 'payment.refund_started' AND target = ?`, `order:${o.id}`));
+});
+
+test('refund when the prescription is declined', async () => {
+  const o = await onlineOrder(S.t1, S.phA, { items: [{ medicineId: S.amox, quantity: 1 }] });
+  const ref = await pay(o); getGateway().complete(ref);
+  await call('POST', `/patient/orders/${o.id}/pay/verify`, { token: S.t1 });
+  const r = await call('POST', `/pharmacy/orders/${o.id}/prescription`, { token: S.tA, body: { decision: 'rejected', reason: 'expired' } });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal((await seen(o.id)).paymentStatus, 'refunded');
+  assert.equal(refundCalls(ref), 1);
+});
+
+test('refund when the patient cancels', async () => {
+  const o = await paidOrder();
+  const r = await call('POST', `/patient/orders/${o.id}/cancel`, { token: S.t1 });
+  assert.equal(r.status, 200);
+  assert.equal((await seen(o.id)).refundStatus, 'refunded');
+  // An order still waiting for payment can be cancelled too, with nothing to refund.
+  const w = await onlineOrder();
+  assert.equal((await seen(w.id)).canCancel, true);
+  const c = await call('POST', `/patient/orders/${w.id}/cancel`, { token: S.t1 });
+  assert.equal(c.status, 200);
+  assert.equal((await seen(w.id)).status, 'cancelled');
+  assert.equal((await seen(w.id)).refundStatus, null);
+});
+
+test('refund when the pharmacy cancels after accepting', async () => {
+  const o = await paidOrder();
+  assert.equal((await call('POST', `/pharmacy/orders/${o.id}/status`, { token: S.tA, body: { status: 'accepted' } })).status, 200);
+  assert.equal((await call('POST', `/pharmacy/orders/${o.id}/status`, { token: S.tA, body: { status: 'cancelled', note: 'Fridge broke' } })).status, 200);
+  assert.equal((await seen(o.id)).refundStatus, 'refunded');
+  assert.equal(refundCalls(o.ref), 1);
+});
+
+test('payment arriving after expiry is refunded', async () => {
+  const o = await onlineOrder();
+  const ref = await pay(o);
+  await db.run(`UPDATE orders SET created_at = now() - interval '31 minutes' WHERE id = ?`, o.id);
+  await expireUnpaid(db);
+  getGateway().complete(ref);
+  await webhook('charge.success', { reference: ref });
+  const after = await seen(o.id);
+  assert.equal(after.status, 'cancelled');
+  assert.equal(after.paymentStatus, 'refunded');
+  assert.equal(refundCalls(ref), 1);
+  assert.equal(await newOrderNotes(o.id), 0);
+  assert.equal((await call('GET', `/pharmacy/orders/${o.id}`, { token: S.tA })).status, 404);
+});
+
+test('a pending refund is finished by the refund webhook', async () => {
+  getGateway().refundResult = 'pending';
+  const o = await paidOrder();
+  await call('POST', `/patient/orders/${o.id}/cancel`, { token: S.t1 });
+  assert.equal((await seen(o.id)).refundStatus, 'pending');
+  assert.equal((await seen(o.id)).paymentStatus, 'refund_pending');
+  await webhook('refund.processed', { transaction_reference: o.ref });
+  assert.equal((await seen(o.id)).refundStatus, 'refunded');
+  getGateway().refundResult = 'processed';
+});
+
+test('a refund the gateway rejects shows as refund_failed to the admin', async () => {
+  const o = await paidOrder();
+  getGateway().failRefunds = true;
+  await call('POST', `/pharmacy/orders/${o.id}/status`, { token: S.tA, body: { status: 'rejected', note: 'No stock' } });
+  getGateway().failRefunds = false;
+  const after = await seen(o.id);
+  assert.equal(after.refundStatus, 'failed');
+  assert.equal(after.paymentStatus, 'refund_failed');
+  assert.ok(await db.get(`SELECT 1 FROM audit_log WHERE action = 'payment.refund_failed' AND target = ?`, `order:${o.id}`));
+  const list = await call('GET', '/admin/payments?status=refund_failed', { token: S.tAdmin });
+  assert.equal(list.status, 200);
+  const row = list.body.payments.find((p) => p.orderCode === o.code);
+  assert.ok(row);
+  assert.equal(row.refundStatus, 'failed');
+  assert.equal(row.pharmacy, 'Alpha Pharmacy');
+  assert.equal(row.amount, 10);
+  assert.equal((await call('GET', '/admin/payments', { token: S.tAdmin })).body.payments.length >= 5, true);
+});
+
+test('cash orders are never refunded', async () => {
+  const before = getGateway().calls.filter((c) => c.op === 'refund').length;
+  const cash = (await order(S.t1, S.phA)).body.order;
+  await call('POST', `/pharmacy/orders/${cash.id}/status`, { token: S.tA, body: { status: 'rejected', note: 'Closed today' } });
+  assert.equal(getGateway().calls.filter((c) => c.op === 'refund').length, before);
+  assert.equal((await seen(cash.id)).refundStatus, null);
+});

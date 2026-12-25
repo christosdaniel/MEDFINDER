@@ -16,6 +16,7 @@ import syncRoutes from './routes/sync.js';
 import { filesRoutes } from './modules/files/files.routes.js';
 import { payments, paymentsRepo, getGateway } from './modules/payments/index.js';
 import { paymentRoutes } from './modules/payments/payments.routes.js';
+import { refunds } from './modules/payments/index.js';
 
 export function createApp() {
   registerAuditSubscribers(bus, createAuditRepo(db));
@@ -25,7 +26,7 @@ export function createApp() {
   // Paystack's webhook is checked against the exact bytes it sent, so it needs the raw body.
   app.post('/api/payments/paystack/webhook', express.raw({ type: '*/*', limit: '200kb' }), async (req, res, next) => {
     try {
-      await payments.handleWebhook(req.body, req.get('x-paystack-signature'));
+      await payments.handleWebhook(req.body, req.get('x-paystack-signature'), { onRefund: refunds.onWebhook });
       res.json({ ok: true });
     } catch (e) { next(e); }
   });

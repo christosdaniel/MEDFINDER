@@ -18,4 +18,8 @@ export const payouts = createPayoutService({ repo: paymentsRepo, db, getGateway,
 import { tx } from '../../db.js';
 import { announceOrder } from '../../routes/orders-common.js';
 import { createPaymentService } from './payments.service.js';
+import { notify } from '../../lib/notify.js';
+import { createRefunds } from './refunds.js';
+export const refunds = createRefunds({ repo: paymentsRepo, db, getGateway, bus, notify });
+bus.on('order.cancelled', ({ orderId }) => refunds.onOrderClosed(orderId));
 export const payments = createPaymentService({ repo: paymentsRepo, db, tx, getGateway, bus, identity, getSetting, config, payouts, announceOrder });

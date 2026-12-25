@@ -22,6 +22,7 @@ import { chat as assistantChat } from '../lib/assistant.js';
 import { prescriptionRoutes } from '../modules/prescriptions/prescriptions.routes.js';
 import { prescriptions } from '../modules/prescriptions/index.js';
 import { payments } from '../modules/payments/index.js';
+import { bus } from '../core/events.js';
 
 const r = Router();
 
@@ -258,7 +259,7 @@ r.get('/orders/:id', async (req, res) => {
 r.post('/orders/:id/cancel', async (req, res) => {
   const o = await loadOrder(Number(req.params.id));
   if (!o || o.patient_id !== req.user.id) throw notFound('Order not found');
-  if (!['pending', 'accepted'].includes(o.status)) throw bad('This order is already being prepared and can no longer be cancelled. Please call the pharmacy.');
+  if (!['awaiting_payment', 'pending', 'accepted'].includes(o.status)) throw bad('This order is already being prepared and can no longer be cancelled. Please call the pharmacy.');
   await tx(async () => {
     if (o.status === 'accepted') {
       // stock was reserved on accept, give it back
@@ -267,7 +268,8 @@ r.post('/orders/:id/cancel', async (req, res) => {
     (await db.run(`UPDATE orders SET status = 'cancelled', updated_at = now() WHERE id = ?`, o.id));
     (await db.run(`INSERT INTO order_events (order_id, status, note) VALUES (?, 'cancelled', ?)`, o.id, 'Cancelled by patient'));
   });
-  await notify('pharmacy', o.pharmacy_id, 'order_cancelled', `Order ${o.code} cancelled`, 'The patient cancelled this order.', { orderId: o.id });
+  if (o.status !== 'awaiting_payment') await notify('pharmacy', o.pharmacy_id, 'order_cancelled', `Order ${o.code} cancelled`, 'The patient cancelled this order.', { orderId: o.id });
+  await bus.emit('order.cancelled', { orderId: o.id });
   res.json({ order: serializeOrder(await loadOrder(o.id), { forPatient: true }) });
 });
 
