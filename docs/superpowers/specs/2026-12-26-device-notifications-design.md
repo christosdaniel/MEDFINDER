@@ -135,6 +135,16 @@ installable pharmacy app comes next, then the patient app's OS look.
   (iOS 16.4 or later). The switch says so there, instead of failing silently.
 - When the browser has blocked notifications, the switch explains how to allow them in the
   browser's settings.
+- **"Add MedFinder to your Home Screen" prompt (patient web app, added at the owner's request).**
+  - Shown to iPhone and iPad visitors in Safari who haven't added the site yet.
+  - It shows the two steps: tap Share, then "Add to Home Screen".
+  - Dismissible. After "Not now" it isn't shown again for 30 days.
+  - It's never shown once the app is already opened from the Home Screen (standalone display
+    mode).
+  - The web app gets a manifest (name, icons, theme colour), so the Home Screen icon and
+    full-screen launch look right.
+  - Until there is an Apple Developer account, this is how iPhone users get MedFinder and its
+    notifications.
 
 ### Privacy and docs
 
@@ -152,11 +162,15 @@ installable pharmacy app comes next, then the patient app's OS look.
 
 ## Owner steps (after merge)
 
-1. Create a free Firebase project and add an Android app with the package `gh.medfinder.app`.
+1. Create a free Firebase project ("MedFinder", Google Analytics off) and add an Android app with
+   the package `gh.medfinder.app`.
 2. Download `google-services.json` and save it as the GitHub secret `GOOGLE_SERVICES_JSON`.
 3. In Firebase, go to Project settings → Service accounts and generate a key. Add the whole JSON
    as `FIREBASE_SERVICE_ACCOUNT` on Render.
-4. Later, for iPhones: an Apple Developer account, an APNs key uploaded to Firebase, and an iOS
+4. Publishing on the Play Store is a separate, later step through Google Play Console (a one-off
+   $25 fee, then a closed test with 12 testers for 14 days for a new personal account). Firebase
+   doesn't publish anything.
+5. Later, for iPhones: an Apple Developer account, an APNs key uploaded to Firebase, and an iOS
    build.
 
 ## Left to the builder
