@@ -7,6 +7,15 @@ import { pushRepo, webPublicKey } from './index.js';
 const CANT = "This device can't receive notifications";
 const PLATFORMS = new Set(['android', 'ios', 'web']);
 const okString = (s, min, max) => typeof s === 'string' && s.length >= min && s.length <= max;
+// Browsers' push services (Chrome/Edge via Google, Safari, Firefox, Windows). The server sends to
+// the endpoint, so anything else is refused rather than letting an account aim it at any address.
+const PUSH_HOSTS = ['fcm.googleapis.com', 'android.googleapis.com', 'push.apple.com', 'push.services.mozilla.com', 'notify.windows.com'];
+const pushServiceUrl = (s) => {
+  try {
+    const u = new URL(s);
+    return u.protocol === 'https:' && !u.port && PUSH_HOSTS.some((h) => u.hostname === h || u.hostname.endsWith(`.${h}`));
+  } catch { return false; }
+};
 
 /** Reads { kind:'fcm', token, platform } or { kind:'web', subscription:{ endpoint, keys }, platform }. */
 function parseDevice(body = {}) {
@@ -18,7 +27,7 @@ function parseDevice(body = {}) {
   }
   if (body.kind === 'web') {
     const s = body.subscription ?? {};
-    if (!okString(s.endpoint, 10, 1000) || !s.endpoint.startsWith('https://') || !okString(s.keys?.p256dh, 1, 300) || !okString(s.keys?.auth, 1, 300)) throw bad(CANT);
+    if (!okString(s.endpoint, 10, 1000) || !pushServiceUrl(s.endpoint) || !okString(s.keys?.p256dh, 1, 300) || !okString(s.keys?.auth, 1, 300)) throw bad(CANT);
     return { kind: 'web', token: s.endpoint, p256dh: s.keys.p256dh, auth: s.keys.auth, platform };
   }
   throw bad(CANT);
