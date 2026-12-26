@@ -92,7 +92,9 @@ New work goes into `modules/`. Older routers move over when they are next change
 |---|---|
 | Sign-up, sign-in, codes, sessions, 2FA | `modules/identity` |
 | Security log | `modules/audit` |
-| Encrypted documents | `modules/files` (used by prescriptions; insurance next) |
+| Encrypted documents | `modules/files` (used by prescriptions and insurance cards) |
+| Prices and discounts | `modules/pricing`: one pure function, `priceFor(item, {insured, today})`, gives the price a viewer pays (sale for everyone, or insured price for a verified card) with the struck-through normal price and a tag; public routes, the prescription matcher and order placement all use it, so the app's price is never trusted |
+| Insurance cards | `modules/insurance`: one card per patient (member number encrypted, photos in `modules/files`, no pharmacy access); admins approve or reject; "expired" is worked out from the date, never stored |
 | Prescriptions: saved files, pharmacy comparison, AI reading (paid plan only), pharmacist decision | `modules/prescriptions` (`reader.js` is a Strategy: AI or none) |
 | Export, consent, deletion, retention | `modules/privacy` |
 | Place search, place details, address under the pin | `modules/places`: our server asks Google (Places API (New) + Geocoding) with a server key, caches answers for 10 minutes and rate-limits per device; the app never sends patient identity to Google |

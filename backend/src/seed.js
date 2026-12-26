@@ -73,6 +73,14 @@ export async function seedDemo() {
         (await db.run('INSERT INTO inventory (pharmacy_id, medicine_id, price, quantity, low_stock_threshold) VALUES (?, ?, ?, ?, 10)', id, mid, price, qty));
       }
     }
+    // Two discounts at Adom Pharmacy: a 10% sale for everyone and a 15% insured price.
+    const adom = await db.get(`SELECT id FROM pharmacies WHERE name = 'Adom Pharmacy'`);
+    if (adom) {
+      const disc = (medicine, value, who) => db.run(`UPDATE inventory SET discount_kind = 'percent', discount_value = ?, discount_for = ?
+        WHERE pharmacy_id = ? AND medicine_id = (SELECT id FROM medicines WHERE name = ? LIMIT 1)`, value, who, adom.id, medicine);
+      await disc('Paracetamol', 10, 'everyone');
+      await disc('Cetirizine', 15, 'insured');
+    }
     // One pharmacy waiting for approval so the admin flow can be tested.
     (await db.run(`INSERT INTO pharmacies (name, owner_name, email, phone, password_hash, license_number, address, area, city, lat, lng, bio, offers_delivery, sync_key, subscription_expires_at)
       VALUES ('Spintex MedPoint', 'Kofi Asante', 'spintex@demo.medfinder.gh', '+233244555666', ?, 'PC/GH/2024/2210', 'Spintex Road, near Coca-Cola roundabout', 'Spintex', 'Accra', 5.6400, -0.1000,
