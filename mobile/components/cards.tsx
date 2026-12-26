@@ -1,5 +1,6 @@
 import { Image, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import { Text } from './Text';
+import { Price } from './Price';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import MedicineIcon from './MedicineIcon';
@@ -44,7 +45,7 @@ export function MedicineTile({ line, pharmacy, width }: { line: StockLine; pharm
   const inCart = cart?.pharmacy.id === pharmacy.id ? cart.items.find((i) => i.medicineId === line.medicine.id)?.quantity ?? 0 : 0;
   const add = () => {
     if (cart && cart.pharmacy.id !== pharmacy.id) { router.push(`/pharmacy/${pharmacy.id}`); return; }
-    addToCart(pharmacy, { medicineId: line.medicine.id, name: line.medicine.name, strength: line.medicine.strength, price: line.price, imageId: line.imageId, requiresPrescription: !!line.medicine.requiresPrescription });
+    addToCart(pharmacy, { medicineId: line.medicine.id, name: line.medicine.name, strength: line.medicine.strength, price: line.price, was: line.was ?? null, tag: line.tag ?? null, imageId: line.imageId, requiresPrescription: !!line.medicine.requiresPrescription });
   };
   return (
     <Pressable onPress={() => router.push(`/medicine/${line.medicine.id}`)} style={{ width, gap: 8 }} accessibilityRole="button">
@@ -59,7 +60,7 @@ export function MedicineTile({ line, pharmacy, width }: { line: StockLine; pharm
         )}
       </View>
       <View style={{ gap: 1 }}>
-        <Text style={{ fontFamily: font.heavy, fontSize: 16, color: colors.text }}>{money(line.price)}</Text>
+        <Price line={line} />
         <Text style={{ fontFamily: font.semibold, fontSize: 14, color: colors.text }} numberOfLines={1}>{line.medicine.name} <Text style={{ color: colors.muted, fontFamily: font.medium }}>{line.medicine.strength}</Text></Text>
         <Text style={{ fontFamily: font.medium, fontSize: 12, color: colors.muted }} numberOfLines={1}>{pharmacy.name}{pharmacy.distanceKm !== null ? ` · ${km(pharmacy.distanceKm)}` : ''}</Text>
       </View>

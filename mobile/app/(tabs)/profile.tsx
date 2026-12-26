@@ -1,9 +1,11 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { ActivityIndicator, Alert, Linking, Platform, Pressable, ScrollView, View } from 'react-native';
 import { Text } from '../../components/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { getCard } from '../../lib/insurance';
+import { getItem, setItem } from '../../lib/storage';
 import { Card, s } from '../../components/ui';
 import { ProfilePic, pickPhoto } from '../../components/Photo';
 import { api } from '../../lib/api';
@@ -15,6 +17,13 @@ export default function Profile() {
   const router = useRouter();
   const { patient, setPatient, signOut, supportPhone, features } = useSession();
   const [uploading, setUploading] = useState(false);
+  // Suggest adding an insurance card until there is one or the patient says not now.
+  const [askCard, setAskCard] = useState(false);
+  useFocusEffect(useCallback(() => {
+    let live = true;
+    Promise.all([getCard(), getItem(NOTICE_OFF)]).then(([c, off]) => live && setAskCard(!c && off !== '1')).catch(() => {});
+    return () => { live = false; };
+  }, []));
   if (!patient) return null;
 
   const upload = async (source: 'library' | 'camera') => {
@@ -52,6 +61,7 @@ export default function Profile() {
     ['lock-closed-outline', 'Privacy & my data', () => router.push('/privacy')],
     ['bag-handle-outline', 'My orders', () => router.push('/(tabs)/orders')],
     ['document-text-outline', 'My prescriptions', () => router.push('/prescriptions')],
+    ['shield-checkmark-outline', 'Health insurance', () => router.push('/insurance')],
     ['notifications-outline', 'Notifications & restock alerts', () => router.push('/notifications')],
     ['flag-outline', 'Report a problem with a pharmacy', () => router.push('/report')],
     ['call-outline', 'Contact MedFinder support', () => supportPhone && Linking.openURL(`tel:${supportPhone.replace(/\s/g, '')}`)],
@@ -84,6 +94,10 @@ export default function Profile() {
             catch (e: any) { show('Could not send code', e.message); }
           }} />
         )}
+        {askCard && (
+          <Notice icon="shield-checkmark-outline" text="Add your insurance card to get insured prices at pharmacies that offer them." action="Add card" onPress={() => router.push('/insurance')}
+            onDismiss={() => { setAskCard(false); setItem(NOTICE_OFF, '1').catch(() => {}); }} />
+        )}
         {patient.consentNeeded && (
           <Notice icon="document-text-outline" text="We've updated our Privacy Policy and Terms. Please review them." action="Review and accept" onPress={() => router.push('/privacy')} />
         )}
@@ -109,13 +123,18 @@ export default function Profile() {
   );
 }
 
-function Notice({ icon, text, action, onPress }: { icon: keyof typeof Ionicons.glyphMap; text: string; action: string; onPress: () => void }) {
+const NOTICE_OFF = 'mf_ins_notice_off';
+
+function Notice({ icon, text, action, onPress, onDismiss }: { icon: keyof typeof Ionicons.glyphMap; text: string; action: string; onPress: () => void; onDismiss?: () => void }) {
   return (
     <View style={{ flexDirection: 'row', gap: 10, backgroundColor: colors.sunBg, borderRadius: 16, padding: 14, alignItems: 'flex-start' }}>
       <Ionicons name={icon} size={20} color={colors.amberText} style={{ marginTop: 1 }} />
       <View style={{ flex: 1, gap: 6 }}>
         <Text style={{ color: colors.amberText, fontSize: 14, lineHeight: 19 }}>{text}</Text>
-        <Pressable onPress={onPress} accessibilityRole="button"><Text style={{ color: colors.amberText, fontFamily: font.bold }}>{action}</Text></Pressable>
+        <View style={{ flexDirection: 'row', gap: 18 }}>
+          <Pressable onPress={onPress} accessibilityRole="button"><Text style={{ color: colors.amberText, fontFamily: font.bold }}>{action}</Text></Pressable>
+          {onDismiss && <Pressable onPress={onDismiss} accessibilityRole="button"><Text style={{ color: colors.amberText }}>Not now</Text></Pressable>}
+        </View>
       </View>
     </View>
   );

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { Text } from '../../components/Text';
+import { Price } from '../../components/Price';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -9,7 +10,7 @@ import { CartBar } from '../../components/cards';
 import MedicineIcon from '../../components/MedicineIcon';
 import { PhotoViewer, ProfilePic } from '../../components/Photo';
 import PharmacyMap from '../../components/PharmacyMap';
-import { api, type MedicineSummary, type PharmacySummary } from '../../lib/api';
+import { api, type MedicineSummary, type PharmacySummary, type PriceInfo } from '../../lib/api';
 import { useApi, useSession } from '../../lib/session';
 import { usePrefs } from '../../lib/prefs';
 import { colors, eta, km, money, timeAgo, font } from '../../lib/theme';
@@ -19,7 +20,7 @@ type Resp = {
   medicine: MedicineSummary & { description: string | null };
   available: boolean;
   cheapest: number | null;
-  pharmacies: { inventoryId: number; price: number; stock: string; stockUpdatedAt: string; pharmacy: PharmacySummary; imageId?: number | null; imageCredit?: string | null }[];
+  pharmacies: (PriceInfo & { inventoryId: number; price: number; stock: string; stockUpdatedAt: string; pharmacy: PharmacySummary; imageId?: number | null; imageCredit?: string | null })[];
 };
 
 /** Compare every pharmacy that stocks this medicine (activity diagram: "Compare & route"). */
@@ -41,7 +42,7 @@ export default function MedicineScreen() {
   const add = (row: Resp['pharmacies'][number]) => {
     const m = data!.medicine;
     const doAdd = () => {
-      addToCart(row.pharmacy, { medicineId: m.id, name: m.name, strength: m.strength, price: row.price, imageId: row.imageId ?? m.imageId, requiresPrescription: !!m.requiresPrescription });
+      addToCart(row.pharmacy, { medicineId: m.id, name: m.name, strength: m.strength, price: row.price, was: row.was ?? null, tag: row.tag ?? null, imageId: row.imageId ?? m.imageId, requiresPrescription: !!m.requiresPrescription });
     };
     if (cart && cart.pharmacy.id !== row.pharmacy.id) {
       confirmBox('Start a new cart?', `Your cart has items from ${cart.pharmacy.name}. Orders are placed with one pharmacy at a time.`, doAdd);
@@ -119,7 +120,7 @@ export default function MedicineScreen() {
                           {row.stock !== 'Available' && <Badge label={row.stock === 'Low stock' ? 'Few left' : 'Out of stock'} />}
                         </View>
                       </View>
-                      <Text style={{ fontSize: 18, fontFamily: font.heavy, color: colors.text }}>{money(row.price)}</Text>
+                      <View style={{ alignItems: 'flex-end', maxWidth: 150 }}><Price line={row} size={18} /></View>
                     </Pressable>
                     {!out && (
                       <View style={[s.row, { gap: 8 }]}>

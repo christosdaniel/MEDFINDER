@@ -70,11 +70,18 @@ export const privateFileUrl = (id: string) => `${API_URL}/files/${id}`;
  * Upload a picked photo or document. On phones we send the file URI; on the web build, the File itself.
  * `field` is the form field the server expects ('image' for pictures, 'file' for private files).
  */
-async function uploadImage<T = any>(path: string, asset: { uri: string; file?: File | null; mimeType?: string | null; fileName?: string | null; name?: string | null },
-  field = 'image', extra: Record<string, string> = {}): Promise<T> {
+export type UploadAsset = { uri: string; file?: File | null; mimeType?: string | null; fileName?: string | null; name?: string | null };
+function uploadImage<T = any>(path: string, asset: UploadAsset, field = 'image', extra: Record<string, string> = {}): Promise<T> {
+  return uploadFiles<T>(path, { [field]: asset }, extra);
+}
+
+/** Upload several picked files at once, each under its own form field. */
+async function uploadFiles<T = any>(path: string, assets: Record<string, UploadAsset>, extra: Record<string, string> = {}): Promise<T> {
   const fd = new FormData();
-  if (asset.file) fd.append(field, asset.file);
-  else fd.append(field, { uri: asset.uri, name: asset.fileName || asset.name || 'photo.jpg', type: asset.mimeType || 'image/jpeg' } as any);
+  for (const [field, asset] of Object.entries(assets)) {
+    if (asset.file) fd.append(field, asset.file);
+    else fd.append(field, { uri: asset.uri, name: asset.fileName || asset.name || 'photo.jpg', type: asset.mimeType || 'image/jpeg' } as any);
+  }
   for (const [k, v] of Object.entries(extra)) fd.append(k, v);
   await loaded;
   const headers: Record<string, string> = { Accept: 'application/json' };
@@ -89,6 +96,7 @@ async function uploadImage<T = any>(path: string, asset: { uri: string; file?: F
 
 export const api = {
   upload: uploadImage,
+  uploadFiles,
   get: <T = any>(p: string) => request<T>('GET', p),
   post: <T = any>(p: string, b: unknown = {}) => request<T>('POST', p, b),
   patch: <T = any>(p: string, b: unknown = {}) => request<T>('PATCH', p, b),
@@ -113,13 +121,20 @@ export type MedicineSummary = {
   id: number; name: string; strength: string; form: string | null; category: string | null;
   pharmacies?: number; minPrice?: number | null; requiresPrescription?: boolean; imageId?: number | null; imageCredit?: string | null;
 };
-export type StockLine = {
+/** A price as this patient pays it: `was` is the normal price when discounted; `insuredPrice` is
+ * the lower price a verified insurance card would unlock (shown as a hint). */
+export type PriceInfo = { price: number; was?: number | null; tag?: 'sale' | 'insured' | null; insuredPrice?: number | null };
+export type InsuranceCard = {
+  insurer: string; memberNumber: string; expiresOn: string; status: 'pending' | 'verified' | 'rejected' | 'expired';
+  reason: string | null; frontFileId: string; backFileId: string | null; createdAt: string;
+};
+export type StockLine = PriceInfo & {
   inventoryId: number; medicine: MedicineSummary; price: number; stock: 'Available' | 'Low stock' | 'Out of stock'; updatedAt?: string; imageId?: number | null; imageCredit?: string | null;
 };
 /** A saved prescription (the file is private: open it with <PrivateImage> or privateFileUrl). */
 export type Rx = { id: number; fileId: string; mime: string; label: string | null; createdAt: string };
 export type OrderRx = { status: 'none' | 'pending' | 'checked' | 'approved_without' | 'rejected'; reason: string | null; reasonText: string | null; checkedAt: string | null; fileId: string | null; mime: string | null; deleted: boolean };
-export type MatchLine = { medicineId: number; name: string; strength: string; requiresPrescription: boolean; price: number | null; quantity: number; available: boolean; short: boolean };
+export type MatchLine = { medicineId: number; name: string; strength: string; requiresPrescription: boolean; price: number | null; was?: number | null; tag?: 'sale' | 'insured' | null; insuredPrice?: number | null; quantity: number; available: boolean; short: boolean };
 export type Match = {
   pharmacy: { id: number; name: string; area: string | null; city: string; logoImageId: number | null; offersDelivery: boolean; deliveryFee: number };
   distanceKm: number | null; hasAll: boolean; missing: number; total: number; lines: MatchLine[];
@@ -130,7 +145,7 @@ export type Order = {
   paymentMethod: 'cash' | 'momo' | 'online' | string; paymentStatus: string; paidAt?: string | null; paymentChannel?: string | null; paymentReference?: string | null; refundStatus?: 'pending' | 'refunded' | 'failed' | null;
   subtotal: number; deliveryFee: number; total: number; note: string | null; pharmacyNote: string | null;
   createdAt: string; updatedAt: string; canCancel: boolean;
-  items: { medicineId: number; name: string; strength: string; unitPrice: number; quantity: number; imageId?: number | null; requiresPrescription?: boolean }[];
+  items: { medicineId: number; name: string; strength: string; unitPrice: number; listPrice?: number | null; priceTag?: 'sale' | 'insured' | null; quantity: number; imageId?: number | null; requiresPrescription?: boolean }[];
   rx?: OrderRx;
   timeline: { status: string; statusText: string; note: string | null; at: string }[];
   pharmacy: { id: number; name: string; phone: string; address: string; area: string | null; lat: number | null; lng: number | null; logoImageId?: number | null };

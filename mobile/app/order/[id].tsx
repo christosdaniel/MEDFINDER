@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Linking, ScrollView, View } from 'react-native';
 import { Text } from '../../components/Text';
+import { PriceTag } from '../../components/Price';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -140,7 +141,7 @@ export default function OrderScreen() {
           <Text style={s.muted}>{o.method === 'delivery' ? o.deliveryAddress : 'Collect at the pharmacy'} · {o.paymentMethod === 'online' ? (o.paidAt ? 'Paid in the app' : 'Pay in the app') : o.paymentMethod === 'momo' ? 'Mobile Money' : 'Cash'}</Text>
           <View style={s.divider} />
           {o.items.map((i) => (
-            <View key={i.medicineId} style={s.rowBetween}><View style={[s.row, { flex: 1 }]}><MedicineIcon name={i.name} imageId={i.imageId} size={36} /><Text style={[s.body, { flex: 1 }]}>{i.name} {i.strength} × {i.quantity}</Text></View><Text style={s.body}>{money(i.unitPrice * i.quantity)}</Text></View>
+            <View key={i.medicineId} style={s.rowBetween}><View style={[s.row, { flex: 1 }]}><MedicineIcon name={i.name} imageId={i.imageId} size={36} /><View style={{ flex: 1, gap: 3 }}><Text style={s.body}>{i.name} {i.strength} × {i.quantity}</Text>{i.priceTag && <View style={[s.row, { gap: 6 }]}><PriceTag tag={i.priceTag} />{i.listPrice != null && <Text style={[s.muted, { fontSize: 12, textDecorationLine: 'line-through' }]}>{money(i.listPrice * i.quantity)}</Text>}</View>}</View></View><Text style={s.body}>{money(i.unitPrice * i.quantity)}</Text></View>
           ))}
           {o.deliveryFee > 0 && <View style={s.rowBetween}><Text style={s.muted}>Delivery fee</Text><Text style={s.body}>{money(o.deliveryFee)}</Text></View>}
           <View style={s.rowBetween}><Text style={s.h3}>Total</Text><Text style={[s.h3, { color: colors.accent }]}>{money(o.total)}</Text></View>
