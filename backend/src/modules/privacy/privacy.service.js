@@ -4,7 +4,7 @@ import { POLICY_VERSION } from './policy-version.js';
 
 const TABLE = { patient: 'patients', pharmacy: 'pharmacies' };
 
-export function createPrivacyService({ db, sessions, files, bus, loadOrders, serializeOrder, deleteImage, prescriptions }) {
+export function createPrivacyService({ db, sessions, files, bus, loadOrders, serializeOrder, deleteImage, prescriptions, insurance }) {
   return {
     consentNeeded: (row) => (row.consent_version ?? null) !== POLICY_VERSION,
 
@@ -29,6 +29,8 @@ export function createPrivacyService({ db, sessions, files, bus, loadOrders, ser
         payments: (await db.all(`SELECT o.code, p.amount_pesewas, p.channel, p.status, p.refund_status, p.paid_at FROM payments p JOIN orders o ON o.id = p.order_id
           WHERE o.patient_id = ? AND p.status = 'success' ORDER BY p.id DESC`, id)).map((r) => ({ orderCode: r.code, amount: r.amount_pesewas / 100,
           method: r.channel === 'card' ? 'Card' : 'Mobile Money', status: 'Paid', refundStatus: r.refund_status, paidAt: r.paid_at })),
+        // Card details without the photos (they can be viewed in the app).
+        insurance: await (async () => { const c = await insurance.forPatient(id); return c && { insurer: c.insurer, memberNumber: c.memberNumber, expiresOn: c.expiresOn, status: c.status, addedAt: c.createdAt }; })(),
         recentSearches: await db.all('SELECT query, created_at AS "createdAt" FROM recent_searches WHERE patient_id = ? ORDER BY id DESC', id),
         sessions: (await sessions.list('patient', id)).map(({ device, createdAt, lastSeenAt }) => ({ device, createdAt, lastSeenAt })),
       };
@@ -40,6 +42,7 @@ export function createPrivacyService({ db, sessions, files, bus, loadOrders, ser
     async deletePatient(p, { ip } = {}) {
       await files.removeAllFor('patient', p.id);
       await prescriptions.removeAllFor(p.id);
+      await insurance.remove(p.id, { ip });
       await sessions.revokeAll('patient', p.id);
       await deleteImage(p.avatar_image_id);
       for (const t of ['patient_addresses', 'favorites', 'restock_alerts', 'recent_searches']) await db.run(`DELETE FROM ${t} WHERE patient_id = ?`, p.id);

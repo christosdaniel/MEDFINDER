@@ -1,11 +1,12 @@
 // Compare pharmacies for a list of medicines: who has everything, what it costs, how far.
+import { priceFor } from '../pricing/index.js';
 import { bad, distanceKm } from '../../lib/http.js';
 import { VISIBLE } from '../../routes/public.js';
 
 const MAX_RESULTS = 20;
 
 export function createMatcher({ db }) {
-  return async function matchPharmacies({ items, lat, lng } = {}) {
+  return async function matchPharmacies({ items, lat, lng, insured = false } = {}) {
     if (!Array.isArray(items) || !items.length) throw bad('Add at least one medicine');
     if (items.length > 30) throw bad('Too many medicines in one list');
     const wanted = new Map();
@@ -19,7 +20,7 @@ export function createMatcher({ db }) {
     const meds = new Map((await db.all('SELECT id, name, strength, requires_prescription FROM medicines WHERE id = ANY(?::int[])', ids)).map((m) => [m.id, m]));
     if (!meds.size) return [];
     const rows = await db.all(`
-      SELECT i.pharmacy_id, i.medicine_id, i.price, i.quantity,
+      SELECT i.pharmacy_id, i.medicine_id, i.price, i.quantity, i.discount_kind, i.discount_value, i.discount_for, i.discount_ends_on,
              p.name, p.area, p.city, p.lat, p.lng, p.logo_image_id, p.offers_delivery, p.delivery_fee
       FROM inventory i JOIN pharmacies p ON p.id = i.pharmacy_id
       WHERE i.medicine_id = ANY(?::int[]) AND i.quantity > 0 AND ${VISIBLE}`, [...meds.keys()]);
@@ -34,7 +35,8 @@ export function createMatcher({ db }) {
         const m = meds.get(id); const s = stock.get(id); const quantity = wanted.get(id);
         const short = !!s && s.quantity < quantity;
         return { medicineId: id, name: m.name, strength: m.strength, requiresPrescription: !!m.requires_prescription,
-          price: s ? s.price : null, quantity, available: !!s && !short, short };
+          ...(s ? (({ price, was, tag, insuredPrice }) => ({ price, was, tag, insuredPrice }))(priceFor(s, { insured })) : { price: null, was: null, tag: null, insuredPrice: null }),
+          quantity, available: !!s && !short, short };
       });
       const missing = lines.filter((l) => !l.available).length;
       const d = here ? distanceKm(here.lat, here.lng, info.lat, info.lng) : null;

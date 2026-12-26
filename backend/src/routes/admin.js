@@ -14,6 +14,9 @@ import { notify } from '../lib/notify.js';
 import { pharmacyProfile } from './pharmacy.js';
 import { payouts, paymentsRepo } from '../modules/payments/index.js';
 import { patientProfile } from './patient.js';
+import { insurance } from '../modules/insurance/index.js';
+import { adminInsuranceRoutes } from '../modules/insurance/insurance.routes.js';
+import { effectiveStatus } from '../modules/insurance/insurance.service.js';
 import { loadOrder, loadOrders, serializeOrder } from './orders-common.js';
 import { imageUpload, saveImage, deleteImage } from '../lib/images.js';
 import { suggestPhotos, importPhoto, enqueuePhotoLookup, lookupStatus, creditText } from '../lib/photoLookup.js';
@@ -28,6 +31,7 @@ async function audit(req, action, target, details) {
 r.use('/auth', adminAuthRoutes());
 
 r.use(requireAuth('admin'));
+r.use('/insurance', adminInsuranceRoutes());
 r.use('/security', securityRoutes('admin'));
 
 r.get('/me', async (req, res) => {
@@ -41,6 +45,7 @@ r.get('/stats', async (_req, res) => {
     patients: await n('SELECT COUNT(*) AS n FROM patients WHERE phone_verified = 1'),
     pharmacies: await n(`SELECT COUNT(*) AS n FROM pharmacies WHERE approval_status = 'approved'`),
     pendingPharmacies: await n(`SELECT COUNT(*) AS n FROM pharmacies WHERE approval_status = 'pending'`),
+    pendingInsurance: await n(`SELECT COUNT(*) AS n FROM insurance_cards WHERE status = 'pending'`),
     ordersToday: await n(`SELECT COUNT(*) AS n FROM orders WHERE created_at::date = current_date`),
     ordersTotal: await n('SELECT COUNT(*) AS n FROM orders'),
     gmv: (await db.get(`SELECT COALESCE(SUM(total),0) AS n FROM orders WHERE status = 'completed'`)).n,
@@ -116,7 +121,11 @@ r.get('/patients', async (req, res) => {
   const q = String(req.query.q || '').trim();
   const rows = (await db.all(`SELECT p.*, (SELECT COUNT(*) FROM orders o WHERE o.patient_id = p.id) AS orders_count FROM patients p
                            WHERE (? = '' OR p.first_name ILIKE ? OR p.last_name ILIKE ? OR p.phone ILIKE ?) ORDER BY p.id DESC LIMIT 300`, q, `%${q}%`, `%${q}%`, `%${q}%`));
-  res.json({ patients: rows.map((p) => ({ ...patientProfile(p), status: p.status, ordersCount: p.orders_count, lastLoginAt: p.last_login_at })) });
+  const cards = await insurance.statusMap(rows.map((p) => p.id));
+  res.json({ patients: rows.map((p) => {
+    const c = cards.get(p.id);
+    return { ...patientProfile(p), status: p.status, ordersCount: p.orders_count, lastLoginAt: p.last_login_at, insurance: c ? effectiveStatus(c.status, c.expires) : null };
+  }) });
 });
 
 r.post('/patients/:id/status', async (req, res) => {

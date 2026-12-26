@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Image, Linking, Pressable, ScrollView, View } from 'react-native';
 import { Text, TextInput } from '../../components/Text';
+import { Price } from '../../components/Price';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -44,7 +45,7 @@ export default function PharmacyScreen() {
 
   const directions = () => { if (p.lat != null && p.lng != null) openDirections(p.lat, p.lng, p.name); };
   const add = (line: StockLine) => {
-    const go = () => addToCart(p, { medicineId: line.medicine.id, name: line.medicine.name, strength: line.medicine.strength, price: line.price, imageId: line.imageId, requiresPrescription: !!line.medicine.requiresPrescription });
+    const go = () => addToCart(p, { medicineId: line.medicine.id, name: line.medicine.name, strength: line.medicine.strength, price: line.price, was: line.was ?? null, tag: line.tag ?? null, imageId: line.imageId, requiresPrescription: !!line.medicine.requiresPrescription });
     if (cart && cart.pharmacy.id !== p.id) confirmBox('Start a new cart?', `Your cart has items from ${cart.pharmacy.name}. Orders are placed with one pharmacy at a time.`, go);
     else go();
   };
@@ -121,8 +122,8 @@ export default function PharmacyScreen() {
                 <View style={{ flex: 1, gap: 4 }}>
                   <Text style={[s.h3, out && { color: colors.muted }]}>{line.medicine.name} <Text style={{ fontFamily: font.medium, color: colors.muted }}>{line.medicine.strength}</Text></Text>
                   <Text style={s.muted} numberOfLines={1}>{[line.medicine.form, line.medicine.requiresPrescription ? 'Prescription needed' : null].filter(Boolean).join(' · ')}</Text>
-                  <View style={[s.row, { gap: 8, marginTop: 2 }]}>
-                    <Text style={{ fontFamily: font.heavy, fontSize: 16, color: out ? colors.muted : colors.text }}>{money(line.price)}</Text>
+                  <View style={[s.row, { gap: 8, marginTop: 2, alignItems: 'flex-start' }]}>
+                    <Price line={line} muted={out} />
                     {line.stock !== 'Available' && <Badge label={line.stock === 'Low stock' ? 'Few left' : 'Out of stock'} tone={line.stock === 'Low stock' ? 'amber' : 'red'} />}
                   </View>
                 </View>

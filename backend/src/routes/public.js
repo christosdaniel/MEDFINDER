@@ -7,6 +7,22 @@ import { db, getSetting } from '../db.js';
 import { config } from '../config.js';
 import { distanceKm, notFound } from '../lib/http.js';
 import { creditText } from '../lib/photoLookup.js';
+import { priceFor } from '../modules/pricing/index.js';
+import { insurance } from '../modules/insurance/index.js';
+
+/** Price fields for one stock row, as this viewer would pay (see modules/pricing). */
+const priced = (row, insured) => { const { price, was, tag, insuredPrice } = priceFor(row, { insured }); return { price, was, tag, insuredPrice }; };
+const viewerInsured = (req) => insurance.isInsured(optionalPatient(req));
+
+/** Lowest in-stock price per medicine, as this viewer would pay, at visible pharmacies. */
+async function minPrices(medIds, insured) {
+  const out = new Map();
+  if (!medIds.length) return out;
+  const rows = await db.all(`SELECT i.medicine_id, i.price, i.discount_kind, i.discount_value, i.discount_for, i.discount_ends_on
+    FROM inventory i JOIN pharmacies p ON p.id = i.pharmacy_id WHERE i.quantity > 0 AND ${VISIBLE} AND i.medicine_id = ANY(?::int[])`, medIds);
+  for (const r of rows) { const v = priceFor(r, { insured }).price; if (!out.has(r.medicine_id) || v < out.get(r.medicine_id)) out.set(r.medicine_id, v); }
+  return out;
+}
 
 const r = Router();
 
@@ -101,6 +117,7 @@ r.get('/config', async (req, res) => {
 /** Home feed: nearby pharmacies, popular medicines and prices near you. */
 r.get('/home', async (req, res) => {
   const here = coords(req);
+  const insured = await viewerInsured(req);
   const pharmacies = (await db.all(`SELECT p.* FROM pharmacies p WHERE ${VISIBLE}`))
     .map((p) => publicPharmacy(p, here)).sort(sortByDistance);
   const nearby = pharmacies.slice(0, 8);
@@ -119,7 +136,7 @@ r.get('/home', async (req, res) => {
 
   // Medicine + price cards from nearby pharmacies first, then others.
   const offers = (await db.all(`
-    SELECT i.id AS "inventoryId", i.price, i.quantity, i.low_stock_threshold AS threshold,
+    SELECT i.id AS "inventoryId", i.price, i.quantity, i.low_stock_threshold AS threshold, i.discount_kind, i.discount_value, i.discount_for, i.discount_ends_on,
            p.*, m.id AS "medicineId", m.name AS med_name, m.strength AS med_strength, m.form AS med_form, COALESCE(i.image_id, m.image_id) AS item_image_id
     FROM inventory i JOIN medicines m ON m.id = i.medicine_id
     JOIN pharmacies p ON p.id = i.pharmacy_id AND ${VISIBLE}
@@ -128,7 +145,7 @@ r.get('/home', async (req, res) => {
     inventoryId: o.inventoryId,
     medicine: { id: o.medicineId, name: o.med_name, strength: o.med_strength, form: o.med_form },
     imageId: o.item_image_id ?? null,
-    price: o.price,
+    ...priced(o, insured),
     stock: stockLabel(o.quantity, o.threshold),
     pharmacy: publicPharmacy(o, here),
   }));
@@ -143,6 +160,8 @@ r.get('/home', async (req, res) => {
     if (nearbyOffers.length >= 12) break;
   }
 
+  const mins = await minPrices(popular.map((m) => m.id), insured);
+  for (const m of popular) m.minPrice = mins.get(m.id) ?? null;
   res.json({
     nearbyPharmacies: nearby,
     otherPharmacies: pharmacies.slice(8, 20),
@@ -170,6 +189,8 @@ r.get('/medicines/search', async (req, res) => {
   `, like, like, like, `${q.replace(/[%_]/g, '')}%`));
 
   const patientId = optionalPatient(req);
+  const mins = await minPrices(results.map((m) => m.id), await insurance.isInsured(patientId));
+  for (const m of results) m.minPrice = mins.get(m.id) ?? null;
   if (patientId) {
     (await db.run('DELETE FROM recent_searches WHERE patient_id = ? AND lower(query) = lower(?)', patientId, q));
     (await db.run('INSERT INTO recent_searches (patient_id, query) VALUES (?, ?)', patientId, q));
@@ -180,6 +201,7 @@ r.get('/medicines/search', async (req, res) => {
 /** Which pharmacies stock a medicine, with price, stock level and distance. */
 r.get('/medicines/:id/pharmacies', async (req, res) => {
   const here = coords(req);
+  const insured = await viewerInsured(req);
   const med = (await db.get(`SELECT m.*, ${MED_IMAGE} AS any_image_id FROM medicines m WHERE m.id = ?`, req.params.id));
   if (med) {
     const c = await db.get('SELECT author, license FROM images WHERE id = ? AND auto = 1', med.any_image_id);
@@ -187,7 +209,7 @@ r.get('/medicines/:id/pharmacies', async (req, res) => {
   }
   if (!med) throw notFound('Medicine not found');
   const rows = (await db.all(`
-    SELECT p.*, i.id AS "inventoryId", i.price, i.quantity, i.low_stock_threshold AS threshold, i.updated_at AS "stockUpdatedAt", i.image_id AS item_image_id,
+    SELECT p.*, i.id AS "inventoryId", i.price, i.discount_kind, i.discount_value, i.discount_for, i.discount_ends_on, i.quantity, i.low_stock_threshold AS threshold, i.updated_at AS "stockUpdatedAt", i.image_id AS item_image_id,
            ci.author AS credit_author, ci.license AS credit_license
     FROM inventory i JOIN pharmacies p ON p.id = i.pharmacy_id
     LEFT JOIN images ci ON ci.id = COALESCE(i.image_id, ?) AND ci.auto = 1
@@ -197,7 +219,7 @@ r.get('/medicines/:id/pharmacies', async (req, res) => {
     inventoryId: x.inventoryId,
     imageId: x.item_image_id ?? med.image_id ?? null,
     imageCredit: creditText(x.credit_author, x.credit_license),
-    price: x.price,
+    ...priced(x, insured),
     quantity: x.quantity,
     stock: stockLabel(x.quantity, x.threshold),
     stockUpdatedAt: x.stockUpdatedAt,
@@ -231,13 +253,14 @@ r.get('/pharmacies', async (req, res) => {
 
 /** Full pharmacy profile with its stock and prices. */
 r.get('/pharmacies/:id', async (req, res) => {
+  const insured = await viewerInsured(req);
   const here = coords(req);
   const p = (await db.get(`SELECT p.* FROM pharmacies p WHERE p.id = ? AND ${VISIBLE}`, req.params.id));
   if (!p) throw notFound('Pharmacy not found');
   const q = String(req.query.q || '').trim();
   const like = `%${q.replace(/[%_]/g, '')}%`;
   const stock = (await db.all(`
-    SELECT i.id AS "inventoryId", i.price, i.quantity, i.low_stock_threshold AS threshold, i.updated_at AS "updatedAt",
+    SELECT i.id AS "inventoryId", i.price, i.discount_kind, i.discount_value, i.discount_for, i.discount_ends_on, i.quantity, i.low_stock_threshold AS threshold, i.updated_at AS "updatedAt",
            m.id AS "medicineId", m.name, m.strength, m.form, m.category, m.requires_prescription AS rx,
            COALESCE(i.image_id, m.image_id) AS "imageId", ci.author AS credit_author, ci.license AS credit_license
     FROM inventory i JOIN medicines m ON m.id = i.medicine_id
@@ -249,7 +272,7 @@ r.get('/pharmacies/:id', async (req, res) => {
     medicine: { id: s.medicineId, name: s.name, strength: s.strength, form: s.form, category: s.category, requiresPrescription: !!s.rx },
     imageId: s.imageId ?? null,
     imageCredit: creditText(s.credit_author, s.credit_license),
-    price: s.price,
+    ...priced(s, insured),
     stock: stockLabel(s.quantity, s.threshold),
     updatedAt: s.updatedAt,
   }));

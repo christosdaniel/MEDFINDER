@@ -4,13 +4,14 @@ import { privateUpload } from '../files/files.routes.js';
 import { notFound } from '../../lib/http.js';
 import { files } from '../files/index.js';
 import { prescriptions, matchPharmacies, reader } from './index.js';
+import { insurance } from '../insurance/index.js';
 
 export function prescriptionRoutes() {
   const r = Router();
   r.get('/', async (req, res) => res.json({ prescriptions: await prescriptions.list(req.user.id) }));
   r.post('/match', async (req, res) => {
     const { items, lat, lng } = req.body || {};
-    res.json({ results: await matchPharmacies({ items, lat, lng }) });
+    res.json({ results: await matchPharmacies({ items, lat, lng, insured: await insurance.isInsured(req.user.id) }) });
   });
   r.post('/:id/read', async (req, res) => {
     const rx = await prescriptions.get(req.user.id, req.params.id);

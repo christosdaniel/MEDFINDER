@@ -6,7 +6,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { Button, Card, Chip, Empty, ErrorBox, Header, Input, s } from '../components/ui';
 import { usePrefs } from '../lib/prefs';
-import { api, type Rx, type SavedAddress } from '../lib/api';
+import { api, type Rx, type SavedAddress, type StockLine } from '../lib/api';
+import { PriceTag } from '../components/Price';
 import PrivateImage from '../components/PrivateImage';
 import { addPrescription, type RxSource } from '../lib/prescriptions';
 import MedicineIcon from '../components/MedicineIcon';
@@ -20,7 +21,7 @@ import { payOrder, type PayOptions } from '../lib/payments';
 /** Choose pickup or delivery, payment, review and place the order. */
 export default function Checkout() {
   const router = useRouter();
-  const { cart, setQty, clearCart, patient, coords, features, setPrescription } = useSession();
+  const { cart, setQty, clearCart, patient, coords, features, setPrescription, startCart } = useSession();
   const { prefs } = usePrefs();
   const deliverable = !!cart?.pharmacy.offersDelivery && features.delivery !== false;
   const [method, setMethod] = useState<'pickup' | 'delivery'>(prefs.method === 'delivery' && deliverable ? 'delivery' : 'pickup');
@@ -47,6 +48,22 @@ export default function Checkout() {
     const p = await pickLocation({ purpose: 'delivery', start: place && !place.noPin ? place : null, addressId: a?.id });
     if (p) setPlaceTo(p);
   };
+  // Prices can change after items go in the cart (a sale ends, a card expires): show what will be charged.
+  const [pricesChanged, setPricesChanged] = useState(false);
+  const priceCheckFor = cart?.pharmacy.id;
+  useEffect(() => {
+    if (!cart) return;
+    api.get<{ stock: StockLine[] }>(`/pharmacies/${cart.pharmacy.id}`).then(({ stock }) => {
+      let changed = false;
+      const items = cart.items.map((i) => {
+        const l = stock.find((x) => x.medicine.id === i.medicineId);
+        if (!l || (l.price === i.price && (l.tag ?? null) === (i.tag ?? null))) return i;
+        changed = true;
+        return { ...i, price: l.price, was: l.was ?? null, tag: l.tag ?? null };
+      });
+      if (changed) { startCart(cart.pharmacy, items, cart.prescriptionId ?? null); setPricesChanged(true); }
+    }).catch(() => {});
+  }, [priceCheckFor]); // eslint-disable-line react-hooks/exhaustive-deps
   const [payment, setPayment] = useState<'cash' | 'momo' | 'online'>('cash');
   const [opts, setOpts] = useState<PayOptions | null>(null);
   const chosePay = useRef(false); // the patient tapped a way to pay
@@ -130,7 +147,7 @@ export default function Checkout() {
             {cart.items.map((i, idx) => (
               <View key={i.medicineId} style={[s.row, { paddingVertical: 10 }, idx > 0 && { borderTopWidth: 1, borderTopColor: colors.line }]}>
                 <MedicineIcon name={i.name} imageId={i.imageId} size={44} />
-                <View style={{ flex: 1 }}><Text style={s.h3}>{i.name} <Text style={s.muted}>{i.strength}</Text></Text><Text style={s.muted}>{money(i.price)} each</Text></View>
+                <View style={{ flex: 1 }}><Text style={s.h3}>{i.name} <Text style={s.muted}>{i.strength}</Text></Text><View style={[s.row, { gap: 6, flexWrap: 'wrap' }]}><Text style={s.muted}>{money(i.price)} each</Text>{i.was != null && <Text style={[s.muted, { textDecorationLine: 'line-through', fontSize: 12 }]}>{money(i.was)}</Text>}<PriceTag tag={i.tag} /></View></View>
                 <View style={[s.row, { gap: 6 }]}>
                   <Pressable onPress={() => setQty(i.medicineId, i.quantity - 1)} style={step()}><Ionicons name={i.quantity === 1 ? 'trash-outline' : 'remove'} size={16} color={colors.accent} /></Pressable>
                   <Text style={{ fontFamily: font.bold, minWidth: 18, textAlign: 'center' }}>{i.quantity}</Text>
@@ -143,6 +160,12 @@ export default function Checkout() {
 
           {cart.items.some((i) => i.requiresPrescription) && <AttachPrescription selected={cart.prescriptionId ?? null} onChange={setPrescription} />}
 
+          {pricesChanged && (
+            <View style={{ flexDirection: 'row', gap: 10, backgroundColor: colors.sunBg, borderRadius: 14, padding: 12 }}>
+              <Ionicons name="pricetag-outline" size={18} color={colors.amberText} />
+              <Text style={{ flex: 1, color: colors.amberText }}>Prices changed since you added these items. You'll pay the prices shown.</Text>
+            </View>
+          )}
           <Text style={s.h3}>Who is this for?</Text>
           <View style={{ flexDirection: 'row', gap: 12 }}>
             <Option active={!someoneElse} icon="person-outline" title="Me" sub={patient ? `${patient.firstName} ${patient.lastName}` : 'Your account'} onPress={() => setForWho('me')} />

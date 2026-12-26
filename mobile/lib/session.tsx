@@ -11,7 +11,7 @@ const CART_KEY = 'mf_cart';
 const PLACE_KEY = 'mf_place';
 const RECENT_KEY = 'mf_recent_places';
 
-export type CartItem = { medicineId: number; name: string; strength: string; price: number; quantity: number; imageId?: number | null; requiresPrescription?: boolean };
+export type CartItem = { medicineId: number; name: string; strength: string; price: number; was?: number | null; tag?: 'sale' | 'insured' | null; quantity: number; imageId?: number | null; requiresPrescription?: boolean };
 /** prescriptionId: a saved prescription attached to this order (optional). */
 export type Cart = { pharmacy: PharmacySummary; items: CartItem[]; prescriptionId?: number | null } | null;
 /** Where pharmacies are looked for. picked: chosen in the location picker (label shown in the Home header). */

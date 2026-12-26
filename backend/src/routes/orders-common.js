@@ -114,7 +114,7 @@ export function serializeOrder(o, { forPatient = false, forPharmacy = false } = 
     pharmacyNote: o.pharmacy_note,
     createdAt: o.created_at,
     updatedAt: o.updated_at,
-    items: o.items.map((i) => ({ medicineId: i.medicine_id, name: i.name, strength: i.strength, unitPrice: i.unit_price, quantity: i.quantity, imageId: i.image_id ?? null, requiresPrescription: !!i.requires_prescription })),
+    items: o.items.map((i) => ({ medicineId: i.medicine_id, name: i.name, strength: i.strength, unitPrice: i.unit_price, listPrice: i.list_price ?? null, priceTag: i.price_tag ?? null, quantity: i.quantity, imageId: i.image_id ?? null, requiresPrescription: !!i.requires_prescription })),
     rx: serializeRx(o),
     timeline: o.events.map((e) => ({ status: e.status, statusText: ORDER_STATUS_TEXT[e.status] || e.status, note: e.note, at: e.created_at })),
     pharmacy: { id: o.pharmacy_id, name: o.pharmacy_name, phone: o.pharmacy_phone, address: o.pharmacy_address, area: o.pharmacy_area, lat: o.pharmacy_lat, lng: o.pharmacy_lng, logoImageId: o.pharmacy_logo_image_id ?? null },

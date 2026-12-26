@@ -8,7 +8,7 @@ import { show } from './dialog';
 export type RxSource = 'camera' | 'library' | 'pdf';
 type Picked = { uri: string; file?: File | null; mimeType?: string | null; fileName?: string | null; name?: string | null };
 
-async function pick(source: RxSource): Promise<Picked | null> {
+export async function pickFile(source: RxSource): Promise<Picked | null> {
   if (source === 'pdf') {
     const r = await DocumentPicker.getDocumentAsync({ type: ['application/pdf', 'image/*'], copyToCacheDirectory: true, multiple: false });
     return r.canceled ? null : r.assets[0];
@@ -31,7 +31,7 @@ async function pick(source: RxSource): Promise<Picked | null> {
 
 /** Pick a prescription and save it (encrypted on the server). Null if the patient cancelled. */
 export async function addPrescription(source: RxSource, label?: string): Promise<Rx | null> {
-  const asset = await pick(source);
+  const asset = await pickFile(source);
   if (!asset) return null;
   const r = await api.upload<{ prescription: Rx }>('/patient/prescriptions', asset, 'file', label ? { label } : {});
   return r.prescription;

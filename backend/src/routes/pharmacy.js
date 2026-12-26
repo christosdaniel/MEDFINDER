@@ -9,6 +9,7 @@ import { pharmacyAuthRoutes } from '../modules/identity/pharmacy-auth.routes.js'
 import { securityRoutes } from '../modules/identity/security.routes.js';
 import { payouts } from '../modules/payments/index.js';
 import { bus } from '../core/events.js';
+import { priceFor, todayUtc } from '../modules/pricing/index.js';
 import { payoutRoutes } from '../modules/payments/payouts.routes.js';
 import { changePassword } from '../modules/identity/login.js';
 import { POLICY_VERSION } from '../modules/privacy/policy-version.js';
@@ -235,7 +236,32 @@ function invRow(i) {
     sku: i.sku, stock: stockLabel(i.quantity, i.low_stock_threshold), updatedAt: i.updated_at,
     imageId: i.image_id ?? null, catalogueImageId: i.medicine_image_id ?? null,
     catalogueImageCredit: creditText(i.credit_author, i.credit_license),
+    ...discountView(i),
   };
+}
+function discountView(i) {
+  const p = priceFor(i, { insured: true });
+  return { discount: p.discount, discountedPrice: p.discount?.active ? p.price : null };
+}
+
+/** Checks a discount from the Stock page; null removes it. Returns the four column values. */
+function discountColumns(d, price) {
+  if (d === null) return [null, null, null, null];
+  if (typeof d !== 'object') throw bad('Discount is not valid');
+  if (!['everyone', 'insured'].includes(d.for)) throw bad('Choose who gets the discount');
+  const value = Number(d.value);
+  if (d.kind === 'percent') {
+    if (!Number.isFinite(value) || value < 1 || value > 90) throw bad('Percent off must be between 1 and 90');
+  } else if (d.kind === 'price') {
+    if (!Number.isFinite(value) || value <= 0 || value >= price) throw bad(`The new price must be lower than GH₵ ${Number(price).toFixed(2)}`);
+  } else throw bad('Choose percent off or a new price');
+  let endsOn = null;
+  if (d.endsOn) {
+    endsOn = String(d.endsOn);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(endsOn) || Number.isNaN(Date.parse(endsOn))) throw bad('Enter the end date as YYYY-MM-DD');
+    if (endsOn < todayUtc()) throw bad('The end date has passed');
+  }
+  return [d.kind, value, d.for, endsOn];
 }
 const INV_SELECT = `SELECT i.*, m.name, m.strength, m.form, m.category, m.requires_prescription, m.image_id AS medicine_image_id, ci.author AS credit_author, ci.license AS credit_license
   FROM inventory i JOIN medicines m ON m.id = i.medicine_id LEFT JOIN images ci ON ci.id = m.image_id AND ci.auto = 1`;
@@ -289,6 +315,10 @@ r.patch('/inventory/:id', async (req, res) => {
     lowStockThreshold: { type: 'number', min: 0, max: 100000, int: true },
     sku: { max: 60 },
   });
+  if (req.body && 'discount' in req.body) {
+    const cols = discountColumns(req.body.discount, v.price ?? item.price);
+    await db.run('UPDATE inventory SET discount_kind = ?, discount_value = ?, discount_for = ?, discount_ends_on = ? WHERE id = ?', ...cols, item.id);
+  }
   (await db.run(`UPDATE inventory SET price = COALESCE(?, price), quantity = COALESCE(?, quantity), low_stock_threshold = COALESCE(?, low_stock_threshold), sku = COALESCE(?, sku), updated_at = now() WHERE id = ?`, v.price ?? null, v.quantity ?? null, v.lowStockThreshold ?? null, v.sku ?? null, item.id));
   (await db.run(`UPDATE pharmacies SET last_sync_at = now() WHERE id = ?`, req.user.id));
   if (v.quantity > 0 && item.quantity === 0) await fireRestockAlerts([item.medicine_id]);

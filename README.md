@@ -30,6 +30,8 @@ Design references: [use case diagram](docs/diagrams/use_case_diagram.drawio), [a
   - Google keys: `GOOGLE_MAPS_SERVER_KEY` (Render; Places API (New) + Geocoding), `GOOGLE_MAPS_WEB_KEY` (Render; Maps JavaScript API, limited to the website), `GOOGLE_MAPS_ANDROID_KEY` (GitHub secret for the APK build; Maps SDK for Android). Without them the app still works: search falls back to typing the address, and the map is hidden.
 - **Pay in the app** with Mobile Money or card through Paystack (the money goes straight to the pharmacy), or cash at pickup / on delivery when the pharmacy's rider collects cash. The order reaches the pharmacy only once it's paid; refunds are automatic if it doesn't go ahead; a receipt is emailed. Turn it on in the admin console (*App control → Payments in the app*) after setting `PAYSTACK_SECRET_KEY` on Render.
 - **Order with a prescription**: take a photo or upload a picture or PDF, list the medicines, and see which pharmacies have everything (price, distance, delivery). Attaching a prescription is optional; the pharmacist records a decision (checked, approved without, or declined with a reason) before accepting any order with a prescription medicine. Saved under *Profile → My prescriptions*; stored encrypted.
+- **Health insurance**: add your card under *Profile → Health insurance* (insurer, member number, expiry, photo). MedFinder staff check it; once verified you see pharmacies' **insured prices**. Pharmacies never see the card. Optional.
+- **Sales and insured prices**: discounted items show the new price, the old price struck through, and a *Sale* or *Insured price* tag. Checkout always charges the price worked out on the server today.
 - **Track orders** live: placed → accepted → preparing → ready / on the way → completed. Cancel while still pending.
 - **Restock alerts**: "Notify me when available" when no pharmacy has a medicine.
 - **Notifications**, **report a pharmacy**, edit profile and address, change password, delete account.
@@ -43,6 +45,7 @@ Design references: [use case diagram](docs/diagrams/use_case_diagram.drawio), [a
 - **Register** the pharmacy (licence, contact, address, map pin from GPS or coordinates, bio, opening hours, delivery fee). It goes live after admin approval.
 - **Dashboard**: new orders, today's sales, low stock, orders this week, and medicines patients are looking for.
 - **Stock & prices**: add medicines, edit price and quantity in place, low-stock thresholds, and a **photo of each medicine** (the pack the pharmacy sells). The first photo of a medicine also becomes its default picture for patients. **Medicines without a photo get one automatically** from Wikimedia Commons (free-licence photos only, credited), and pharmacies can pick from suggested photos with one click.
+- **Discounts**: in *Stock & prices → Edit*, set a percent off or a new price, for everyone (a sale) or for insured patients only, with an optional end date. Orders show "insured price, was …" or "sale, was …" on each line.
 - **Profile picture** (logo or shopfront) so patients recognise the pharmacy.
 - **Link your database**:
   - Upload **Excel (.xlsx), CSV, or Microsoft Access (.mdb / .accdb)**. Columns are detected automatically (e.g. "Drug Name", "Selling Price", "Qty on hand") with a preview and manual column mapping. Choose *update listed medicines* or *full stock take*.
@@ -54,7 +57,8 @@ Design references: [use case diagram](docs/diagrams/use_case_diagram.drawio), [a
 ### Admin console
 - **Verify pharmacies**: review licence and details, approve, reject (with reason), suspend or reinstate. Pharmacies are notified.
 - Watch listings: stock per pharmacy, last stock update, stale listings, complaints.
-- **Patients** (suspend / reactivate), **orders** across the platform.
+- **Patients** (suspend / reactivate, insurance status), **orders** across the platform.
+- **Insurance cards**: check each card's photos and details, approve, or say why it isn't accepted (the patient is notified). Every photo view is logged.
 - **Complaints**: investigate, warn the pharmacy, resolve (patient is notified).
 - **App control**: switch features on or off for the patient app and pharmacy portal (delivery, Mobile Money, restock alerts, stock import, sync agent, maintenance mode...), add new feature switches, and publish announcements. No app update needed.
 - Medicine catalogue clean-up and default medicine photos, system settings (subscription price, trial days, support phone, minimum app version), admin accounts and an audit log.

@@ -59,7 +59,7 @@ export default function PrescriptionScreen() {
     try {
       const { pharmacy, stock } = await api.get<{ pharmacy: PharmacySummary; stock: { medicine: { id: number }; imageId?: number | null }[] }>(`/pharmacies/${m.pharmacy.id}?${q}`);
       const items = m.lines.filter((l) => l.available && l.price != null).map((l) => ({
-        medicineId: l.medicineId, name: l.name, strength: l.strength, price: l.price as number, quantity: l.quantity,
+        medicineId: l.medicineId, name: l.name, strength: l.strength, price: l.price as number, was: l.was ?? null, tag: l.tag ?? null, quantity: l.quantity,
         requiresPrescription: l.requiresPrescription, imageId: stock.find((x) => x.medicine.id === l.medicineId)?.imageId ?? null,
       }));
       startCart(pharmacy, items, rx?.id ?? null);
