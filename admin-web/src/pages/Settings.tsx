@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Button, Field, Modal, PASSWORD_HINT, SecurityPanel, Spinner, fmtDate, useLoad, useToast, PasswordInput } from '@medfinder/web-shared';
+import { Button, Field, Modal, PushSwitch, PASSWORD_HINT, SecurityPanel, Spinner, fmtDate, useLoad, useToast, PasswordInput } from '@medfinder/web-shared';
 import { useAuth } from '../auth';
 import { api } from '../api';
 
 export default function Settings() {
   const { refresh } = useAuth();
-  return (<><SystemSettings /><Admins /><h2 style={{ marginTop: 8 }}>Your account security</h2><SecurityPanel api={api} base="/admin/security" onChanged={refresh} /></>);
+  return (<><SystemSettings /><Admins /><div className="card stack"><h3>Notifications</h3><PushSwitch api={api} base="/admin" hint="Pharmacies waiting for approval, even when this tab is closed." /></div><h2 style={{ marginTop: 8 }}>Your account security</h2><SecurityPanel api={api} base="/admin/security" onChanged={refresh} /></>);
 }
 
 function SystemSettings() {
