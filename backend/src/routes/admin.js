@@ -1,7 +1,7 @@
 // Admin console API: verify pharmacies, oversee patients & orders, handle
 // complaints, switch features on/off for both apps, announcements, settings.
 import { Router } from 'express';
-import { db, getSetting } from '../db.js';
+import { db, getSetting, tx } from '../db.js';
 import { auditRoutes } from '../modules/audit/audit.routes.js';
 import { createAuditRepo } from '../modules/audit/audit.repository.js';
 import { adminAuthRoutes } from '../modules/identity/admin-auth.routes.js';
@@ -323,6 +323,25 @@ r.post('/admins', async (req, res) => {
   (await db.run('INSERT INTO admins (name, email, password_hash) VALUES (?, ?, ?)', v.name, v.email.toLowerCase(), await hashPassword(v.password)));
   await audit(req, 'admin.create', v.email);
   res.status(201).json({ ok: true });
+});
+// Removing an admin needs the remover's own password; nobody can remove themselves, so one admin always remains.
+// The removed admin is signed out everywhere at once (every request checks the account still exists).
+r.delete('/admins/:id', rateLimit({ max: 10, windowMs: 15 * 60_000 }), async (req, res) => {
+  const id = Number(req.params.id);
+  if (id === req.user.id) throw bad("You can't remove your own account. Ask another admin.");
+  const password = String(req.body?.password ?? '');
+  if (!password) throw bad('Enter your password to remove an admin');
+  const me = await db.get('SELECT password_hash FROM admins WHERE id = ?', req.user.id);
+  if (!(await checkPassword(password, me.password_hash))) throw new HttpError(403, 'Your password is not correct');
+  const target = await db.get('SELECT id, email FROM admins WHERE id = ?', id);
+  if (!target) throw notFound('Admin not found');
+  await tx(async () => {
+    await db.run(`UPDATE sessions SET revoked_at = now() WHERE account_type = 'admin' AND account_id = ? AND revoked_at IS NULL`, id);
+    await db.run(`DELETE FROM notifications WHERE recipient_type = 'admin' AND recipient_id = ?`, id);
+    await db.run('DELETE FROM admins WHERE id = ?', id);
+  });
+  await audit(req, 'admin.remove', target.email);
+  res.json({ ok: true });
 });
 r.post('/me/password', rateLimit({ max: 10, windowMs: 15 * 60_000 }), async (req, res) => {
   await changePassword('admin', req, req.body?.currentPassword, req.body?.newPassword);

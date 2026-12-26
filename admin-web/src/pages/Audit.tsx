@@ -9,6 +9,8 @@ const ACTIONS: Record<string, string> = {
   'auth.code_sent': 'Code emailed', 'account.registered': 'Created account', 'account.email_verified': 'Confirmed email',
   'account.password_changed': 'Changed password', 'account.deleted': 'Deleted account', 'account.data_exported': 'Downloaded their data',
   'file.uploaded': 'Uploaded a private file', 'file.viewed': 'Opened a private file', 'admin.reset_2fa': 'Reset two-step login',
+  'admin.create': 'Added an admin', 'admin.remove': 'Removed an admin',
+  'insurance.added': 'Added an insurance card', 'insurance.removed': 'Removed an insurance card', 'insurance.approved': 'Approved an insurance card', 'insurance.rejected': 'Did not accept an insurance card',
 };
 const label = (a: string) => ACTIONS[a] || a;
 
