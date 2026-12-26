@@ -394,6 +394,23 @@ BEGIN
 END $$;
 
 -- Phase 2: prescriptions (the file itself lives encrypted in private_files).
+-- Health insurance card (phase 3): one per patient, checked by admins. Photos live in private_files.
+CREATE TABLE IF NOT EXISTS insurance_cards (
+  id SERIAL PRIMARY KEY,
+  patient_id INTEGER NOT NULL UNIQUE REFERENCES patients(id) ON DELETE CASCADE,
+  insurer TEXT NOT NULL,
+  member_no_enc TEXT NOT NULL,
+  expires_on DATE NOT NULL,
+  front_file_id TEXT NOT NULL,
+  back_file_id TEXT,
+  status TEXT NOT NULL DEFAULT 'pending',   -- pending | verified | rejected (expired is worked out)
+  reason TEXT,
+  decided_by INTEGER,
+  decided_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_insurance_status ON insurance_cards (status, created_at);
+
 CREATE TABLE IF NOT EXISTS prescriptions (
   id SERIAL PRIMARY KEY,
   patient_id INTEGER NOT NULL REFERENCES patients(id),

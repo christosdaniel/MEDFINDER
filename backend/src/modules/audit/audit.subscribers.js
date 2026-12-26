@@ -1,6 +1,7 @@
 // The audit log listens to security events (Observer pattern). Payloads carry who,
 // what and from where; never codes, passwords, secrets or file contents.
 const AUDITED = [
+  'insurance.added', 'insurance.removed', 'insurance.approved', 'insurance.rejected',
   'account.registered', 'account.email_verified', 'account.password_changed', 'account.deleted', 'account.data_exported',
   'auth.login', 'auth.login_failed', 'auth.locked', 'auth.code_sent',
   'auth.2fa_enabled', 'auth.2fa_disabled', 'auth.session_revoked',
