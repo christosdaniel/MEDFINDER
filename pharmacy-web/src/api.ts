@@ -16,7 +16,10 @@ export type Pharmacy = {
   emailVerified?: boolean; twoFactor?: boolean; passwordWeak?: boolean; consentNeeded?: boolean;
 };
 
+/** A discount on a stock item. `active` is false once it has ended or a new price is no longer below the normal price. */
+export type Discount = { kind: 'percent' | 'price'; value: number; for: 'everyone' | 'insured'; endsOn: string | null; active: boolean };
 export type InventoryItem = {
+  discount?: Discount | null; discountedPrice?: number | null;
   id: number; medicineId: number; name: string; strength: string; form: string | null; category: string | null;
   requiresPrescription: boolean; price: number; quantity: number; lowStockThreshold: number; sku: string | null;
   stock: string; updatedAt: string; imageId: number | null; catalogueImageId: number | null; catalogueImageCredit: string | null;
@@ -29,7 +32,7 @@ export type Order = {
   deliveryAddress: string | null; deliveryLat: number | null; deliveryLng: number | null;
   paymentMethod: string; paymentStatus: string; paidAt?: string | null; refundStatus?: 'pending' | 'refunded' | 'failed' | null; subtotal: number; deliveryFee: number; total: number;
   note: string | null; pharmacyNote: string | null; createdAt: string; updatedAt: string;
-  items: { medicineId: number; name: string; strength: string; unitPrice: number; quantity: number; imageId: number | null; requiresPrescription?: boolean }[];
+  items: { medicineId: number; name: string; strength: string; unitPrice: number; listPrice?: number | null; priceTag?: 'sale' | 'insured' | null; quantity: number; imageId: number | null; requiresPrescription?: boolean }[];
   rx: OrderRx;
   timeline: { status: string; statusText: string; note: string | null; at: string }[];
   patient: { id: number; name: string; phone: string; email: string | null; address: string | null; avatarImageId: number | null };

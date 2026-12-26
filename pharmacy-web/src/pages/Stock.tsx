@@ -76,7 +76,7 @@ export default function Stock() {
                     </td>
                     <td><strong>{i.name}</strong> <span className="muted">{i.strength}</span>{i.requiresPrescription && <span className="badge badge-blue" style={{ marginLeft: 6 }}>Rx</span>}<div className="muted small">{i.form}</div></td>
                     <td className="muted">{i.category || '—'}</td>
-                    <td><InlineNumber key={`p${i.id}-${i.price}`} value={i.price} step="0.5" onSave={(v) => quickSave(i, { price: v })} /></td>
+                    <td><InlineNumber key={`p${i.id}-${i.price}`} value={i.price} step="0.5" onSave={(v) => quickSave(i, { price: v })} />{discountLabel(i) && <div style={{ marginTop: 4 }}><Badge tone={i.discount?.active ? 'amber' : 'grey'}>{discountLabel(i)}</Badge></div>}</td>
                     <td><InlineNumber key={`q${i.id}-${i.quantity}`} value={i.quantity} step="1" onSave={(v) => quickSave(i, { quantity: v })} /></td>
                     <td><Badge>{i.stock}</Badge></td>
                     <td className="muted small">{timeAgo(i.updatedAt)}</td>
@@ -104,6 +104,15 @@ function InlineNumber({ value, step, onSave }: { value: number; step: string; on
   return <input className="input" type="number" min="0" step={step} value={v} onChange={(e) => setV(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />;
 }
 
+/** Short text for the discount badge in the stock list. */
+function discountLabel(i: InventoryItem): string | null {
+  const d = i.discount;
+  if (!d) return null;
+  if (!d.active) return d.endsOn && d.endsOn < new Date().toISOString().slice(0, 10) ? 'Discount ended' : "Discount not applied: new price isn't below the normal price";
+  const who = d.for === 'insured' ? ' insured' : '';
+  return d.kind === 'percent' ? `−${d.value}%${who || ' sale'}` : `${d.for === 'insured' ? 'Insured' : 'Sale'} ${money(d.value)}`;
+}
+
 function ItemModal({ item, onClose, onSaved, onChanged }: { item: InventoryItem | null; onClose: () => void; onSaved: () => void; onChanged: () => void }) {
   const toast = useToast();
   const [current, setCurrent] = useState<InventoryItem | null>(item);
@@ -111,11 +120,15 @@ function ItemModal({ item, onClose, onSaved, onChanged }: { item: InventoryItem 
   const [f, setF] = useState<any>(item ?? { name: '', strength: '', form: '', category: '', price: '', quantity: '', lowStockThreshold: 10, requiresPrescription: false });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  // Discount: none, percent off or a new price; for everyone (a sale) or insured patients only.
+  const [disc, setDisc] = useState({ kind: item?.discount?.kind ?? 'none', value: item?.discount ? String(item.discount.value) : '', for: item?.discount?.for ?? 'everyone', endsOn: item?.discount?.endsOn ?? '' });
+  const setD = (k: string) => (e: any) => setDisc({ ...disc, [k]: e.target.value });
   const set = (k: string) => (e: any) => setF({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
   const save = async () => {
     setBusy(true); setError('');
     try {
-      if (item) await api.patch(`/pharmacy/inventory/${item.id}`, { price: f.price, quantity: f.quantity, lowStockThreshold: f.lowStockThreshold, sku: f.sku || undefined });
+      if (item) await api.patch(`/pharmacy/inventory/${item.id}`, { price: f.price, quantity: f.quantity, lowStockThreshold: f.lowStockThreshold, sku: f.sku || undefined,
+        discount: disc.kind === 'none' ? null : { kind: disc.kind, value: Number(disc.value), for: disc.for, endsOn: disc.endsOn || null } });
       else {
         const r = await api.post('/pharmacy/inventory', f);
         if (newPhoto) {
@@ -181,6 +194,35 @@ function ItemModal({ item, onClose, onSaved, onChanged }: { item: InventoryItem 
           <Field label="Low-stock alert at"><input type="number" min="0" value={f.lowStockThreshold} onChange={set('lowStockThreshold')} /></Field>
         </div>
         {item && <p className="muted small">Current: {money(item.price)} · {item.quantity} in stock</p>}
+        {item && (
+          <div className="stack" style={{ gap: 10 }}>
+            <div className="grid-3">
+              <Field label="Discount">
+                <select value={disc.kind} onChange={setD('kind')}>
+                  <option value="none">No discount</option>
+                  <option value="percent">Percent off</option>
+                  <option value="price">New price</option>
+                </select>
+              </Field>
+              {disc.kind === 'percent' && <Field label="How much off (%)"><input type="number" min="1" max="90" step="1" value={disc.value} onChange={setD('value')} /></Field>}
+              {disc.kind === 'price' && <Field label="New price (GH₵)"><input type="number" min="0" step="0.5" value={disc.value} onChange={setD('value')} /></Field>}
+              {disc.kind !== 'none' && (
+                <Field label="Who gets it">
+                  <select value={disc.for} onChange={setD('for')}>
+                    <option value="everyone">Everyone</option>
+                    <option value="insured">Insured only</option>
+                  </select>
+                </Field>
+              )}
+            </div>
+            {disc.kind !== 'none' && (
+              <Field label="Ends (optional)" hint="The discount stops at the end of this day. Leave empty to keep it on.">
+                <input type="date" value={disc.endsOn} onChange={setD('endsOn')} />
+              </Field>
+            )}
+            {disc.kind !== 'none' && disc.for === 'insured' && <p className="muted small">Only patients whose insurance card MedFinder has verified get this price. You never see their card.</p>}
+          </div>
+        )}
         <div className="row" style={{ justifyContent: 'flex-end' }}>
           <Button variant="secondary" onClick={onClose}>Cancel</Button>
           <Button onClick={save} loading={busy}>{item ? 'Save changes' : 'Add medicine'}</Button>

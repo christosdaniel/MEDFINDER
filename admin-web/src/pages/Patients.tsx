@@ -16,12 +16,13 @@ export default function Patients() {
       <div className="card flush">
         {loading && !data ? <Spinner /> : !data.patients.length ? <Empty icon="users" title="No patients found" /> : (
           <div className="table-wrap"><table className="table">
-            <thead><tr><th>Name</th><th>Phone</th><th>Verified</th><th className="num">Orders</th><th>Joined</th><th>Last login</th><th>Status</th><th /></tr></thead>
+            <thead><tr><th>Name</th><th>Phone</th><th>Verified</th><th>Insurance</th><th className="num">Orders</th><th>Joined</th><th>Last login</th><th>Status</th><th /></tr></thead>
             <tbody>{data.patients.map((p: any) => (
               <tr key={p.id}>
                 <td><span className="row" style={{ gap: 10 }}><Thumb src={imageUrl(p.avatarImageId)} label={p.firstName} size={34} round /><span><strong>{p.firstName} {p.lastName}</strong><div className="muted small">{p.email || ''}</div></span></span></td>
                 <td>{p.phone}</td>
                 <td>{p.emailVerified ? <Badge tone="green">Email</Badge> : p.phoneVerified ? <Badge tone="green">Phone</Badge> : <Badge tone="grey">No</Badge>}</td>
+                <td>{p.insurance ? <Badge tone={({ verified: 'green', pending: 'amber', rejected: 'red', expired: 'grey' } as Record<string, string>)[p.insurance]}>{({ verified: 'Insurance verified', pending: 'Being checked', rejected: 'Not accepted', expired: 'Expired' } as Record<string, string>)[p.insurance]}</Badge> : <span className="muted small">None</span>}</td>
                 <td className="num">{p.ordersCount}</td>
                 <td className="muted small">{fmtDate(p.createdAt)}</td>
                 <td className="muted small">{timeAgo(p.lastLoginAt)}</td>

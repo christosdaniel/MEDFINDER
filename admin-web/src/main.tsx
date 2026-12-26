@@ -13,6 +13,7 @@ import Pharmacies from './pages/Pharmacies';
 import Patients from './pages/Patients';
 import Orders from './pages/Orders';
 import Complaints from './pages/Complaints';
+import Insurance from './pages/Insurance';
 import AppControl from './pages/AppControl';
 import Medicines from './pages/Medicines';
 import Settings from './pages/Settings';
@@ -32,6 +33,7 @@ function App() {
         <Route path="patients" element={<Patients />} />
         <Route path="orders" element={<Orders />} />
         <Route path="complaints" element={<Complaints />} />
+        <Route path="insurance" element={<Insurance />} />
         <Route path="app-control" element={<AppControl />} />
         <Route path="medicines" element={<Medicines />} />
         <Route path="settings" element={<Settings />} />

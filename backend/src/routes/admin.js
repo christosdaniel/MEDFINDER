@@ -45,6 +45,7 @@ r.get('/stats', async (_req, res) => {
     patients: await n('SELECT COUNT(*) AS n FROM patients WHERE phone_verified = 1'),
     pharmacies: await n(`SELECT COUNT(*) AS n FROM pharmacies WHERE approval_status = 'approved'`),
     pendingPharmacies: await n(`SELECT COUNT(*) AS n FROM pharmacies WHERE approval_status = 'pending'`),
+    pendingInsurance: await n(`SELECT COUNT(*) AS n FROM insurance_cards WHERE status = 'pending'`),
     ordersToday: await n(`SELECT COUNT(*) AS n FROM orders WHERE created_at::date = current_date`),
     ordersTotal: await n('SELECT COUNT(*) AS n FROM orders'),
     gmv: (await db.get(`SELECT COALESCE(SUM(total),0) AS n FROM orders WHERE status = 'completed'`)).n,

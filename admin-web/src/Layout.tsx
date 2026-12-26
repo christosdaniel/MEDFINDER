@@ -5,19 +5,19 @@ import { api } from './api';
 import { useAuth } from './auth';
 
 const TITLES: Record<string, string> = {
-  '/': 'Overview', '/pharmacies': 'Pharmacies', '/patients': 'Patients', '/orders': 'Orders', '/complaints': 'Complaints',
+  '/': 'Overview', '/pharmacies': 'Pharmacies', '/patients': 'Patients', '/orders': 'Orders', '/complaints': 'Complaints', '/insurance': 'Insurance cards',
   '/app-control': 'App control: features & announcements', '/medicines': 'Medicine catalogue', '/settings': 'Settings & admins', '/audit': 'Security log', '/payments': 'Payments in the app',
 };
 
 export default function Layout() {
   const { admin, signOut } = useAuth();
   const [menu, setMenu] = useState(false);
-  const [counts, setCounts] = useState({ pending: 0, complaints: 0 });
+  const [counts, setCounts] = useState({ pending: 0, complaints: 0, insurance: 0 });
   const loc = useLocation();
   const nav = useNavigate();
   useEffect(() => setMenu(false), [loc.pathname]);
   useEffect(() => {
-    const load = () => api.get('/admin/stats').then((s) => setCounts({ pending: s.pendingPharmacies, complaints: s.openComplaints })).catch(() => {});
+    const load = () => api.get('/admin/stats').then((s) => setCounts({ pending: s.pendingPharmacies, complaints: s.openComplaints, insurance: s.pendingInsurance })).catch(() => {});
     load();
     const t = setInterval(load, 30000);
     return () => clearInterval(t);
@@ -40,6 +40,7 @@ export default function Layout() {
           {link('/', 'chart', 'Overview')}
           {link('/pharmacies', 'shield', 'Pharmacies', counts.pending)}
           {link('/patients', 'users', 'Patients')}
+          {link('/insurance', 'card', 'Insurance cards', counts.insurance)}
           {link('/orders', 'bag', 'Orders')}
           {link('/payments', 'card', 'Payments')}
           {link('/complaints', 'flag', 'Complaints', counts.complaints)}
