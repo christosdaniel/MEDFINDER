@@ -52,6 +52,14 @@ jobs:
       - name: Type check
         run: npx tsc --noEmit
 
+      # Firebase's Android settings (for phone notifications), from the GOOGLE_SERVICES_JSON secret.
+      # Without the secret the app is built the same, just without phone notifications.
+      - name: Add Firebase settings
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then printf '%s' "$GOOGLE_SERVICES_JSON" > google-services.json; echo "Firebase settings added"; else echo "No GOOGLE_SERVICES_JSON secret: building without phone notifications"; fi
+
       - name: Generate the Android project
         run: npx expo prebuild --platform android --no-install
 

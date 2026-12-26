@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import * as Location from 'expo-location';
 import { api, auth, type Patient, type PharmacySummary } from './api';
+import { turnOffPush } from './push';
 import { getItem, setItem } from './storage';
 import { usePrefs } from './prefs';
 import type { Picked } from './places';
@@ -144,7 +145,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(async () => {
     // End the session on the server too; if offline, the token is still forgotten here.
-    if (auth.get()) await api.post('/patient/security/logout').catch(() => {});
+    if (auth.get()) {
+      await turnOffPush().catch(() => {}); // this phone stops getting this account's notifications
+      await api.post('/patient/security/logout').catch(() => {});
+    }
     await auth.set(null); setPatient(null); setCart(null);
   }, []);
 

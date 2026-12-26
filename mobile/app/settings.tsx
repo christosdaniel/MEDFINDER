@@ -1,4 +1,7 @@
-import { Pressable, ScrollView, View } from 'react-native';
+import { useCallback, useState } from 'react';
+import { Linking, Platform, Pressable, ScrollView, Switch, View } from 'react-native';
+import { useFocusEffect } from 'expo-router';
+import { PUSH_HINT, pushStatus, turnOffPush, turnOnPush, type PushStatus } from '../lib/push';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Text } from '../components/Text';
@@ -15,6 +18,9 @@ export default function Settings() {
     <SafeAreaView style={s.screen} edges={['top']}>
       <Header title="Appearance & preferences" />
       <ScrollView contentContainerStyle={[s.pad, { paddingBottom: 40 }]}>
+        <Group title="Notifications" hint="Order updates, restock alerts and insurance results.">
+          <PushSwitch />
+        </Group>
         <Group title="Theme" hint="System follows your phone's light or dark setting.">
           <Choice<'theme'> current={prefs.theme} onPick={(theme) => update({ theme })} options={[
             { value: 'system', label: 'System', icon: 'phone-portrait-outline' },
@@ -76,6 +82,36 @@ function Choice<K extends keyof Prefs>({ options, current, onPick }: { options: 
           </Pressable>
         );
       })}
+    </View>
+  );
+}
+
+/** On/off for notifications on this phone or browser. */
+function PushSwitch() {
+  const [status, setStatus] = useState<PushStatus | null>(null);
+  const [busy, setBusy] = useState(false);
+  useFocusEffect(useCallback(() => { pushStatus().then(setStatus).catch(() => setStatus('unsupported')); }, []));
+  const label = Platform.OS === 'web' ? 'Notifications on this browser' : 'Notifications on this phone';
+  const flip = async (on: boolean) => {
+    setBusy(true);
+    try { if (on) setStatus(await turnOnPush()); else { await turnOffPush(); setStatus('off'); } }
+    catch { setStatus(await pushStatus().catch(() => 'unsupported' as const)); }
+    finally { setBusy(false); }
+  };
+  const hint = status === 'blocked' && Platform.OS !== 'web'
+    ? "Notifications are turned off for MedFinder in your phone's settings."
+    : status ? PUSH_HINT[status] : undefined;
+  return (
+    <View style={{ gap: 8 }}>
+      <View style={[s.rowBetween, { backgroundColor: colors.surface, borderRadius: 16, paddingHorizontal: 16, paddingVertical: 12 }]}>
+        <Text style={[s.body, { fontFamily: font.semibold, flex: 1 }]}>{label}</Text>
+        <Switch accessibilityLabel={label} value={status === 'on'} disabled={busy || !status || !['on', 'off'].includes(status)}
+          onValueChange={flip} trackColor={{ true: colors.accent, false: colors.line }} />
+      </View>
+      {hint && <Text style={s.hint}>{hint}</Text>}
+      {status === 'blocked' && Platform.OS !== 'web' && (
+        <Pressable onPress={() => Linking.openSettings()} accessibilityRole="button"><Text style={{ color: colors.accent, fontFamily: font.bold }}>Open phone settings</Text></Pressable>
+      )}
     </View>
   );
 }

@@ -53,6 +53,12 @@
           "photosPermission": "MedFinder uses your photos so you can set a profile picture.",
           "cameraPermission": "MedFinder uses your camera so you can take a profile picture."
         }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#0b4a2e"
+        }
       ]
     ],
     "experiments": {
