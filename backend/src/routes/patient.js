@@ -21,6 +21,8 @@ import { POLICY_VERSION } from '../modules/privacy/policy-version.js';
 import { chat as assistantChat } from '../lib/assistant.js';
 import { prescriptionRoutes } from '../modules/prescriptions/prescriptions.routes.js';
 import { patientInsuranceRoutes } from '../modules/insurance/insurance.routes.js';
+import { insurance } from '../modules/insurance/index.js';
+import { priceFor } from '../modules/pricing/index.js';
 import { prescriptions } from '../modules/prescriptions/index.js';
 import { payments } from '../modules/payments/index.js';
 import { bus } from '../core/events.js';
@@ -213,6 +215,7 @@ r.post('/orders', async (req, res) => {
   // A prescription is optional; if one is attached it must be the patient's own.
   if (v.prescriptionId != null && !(await prescriptions.get(req.user.id, v.prescriptionId))) throw bad('Prescription not found. Choose another or order without one.');
 
+  const insured = await insurance.isInsured(req.user.id);
   const order = await tx(async () => {
     const lines = [];
     for (const it of items) {
@@ -221,9 +224,9 @@ r.post('/orders', async (req, res) => {
       const inv = (await db.get(`SELECT i.*, m.name, m.strength, m.requires_prescription FROM inventory i JOIN medicines m ON m.id = i.medicine_id WHERE i.pharmacy_id = ? AND i.medicine_id = ?`, pharmacy.id, Number(it.medicineId)));
       if (!inv) throw bad('One of the medicines is not sold at this pharmacy');
       if (inv.quantity < qty) throw bad(`Only ${inv.quantity} of ${inv.name} ${inv.strength} left at ${pharmacy.name}`);
-      lines.push({ inv, qty });
+      lines.push({ inv, qty, p: priceFor(inv, { insured }) });
     }
-    const subtotal = Math.round(lines.reduce((s, l) => s + l.inv.price * l.qty, 0) * 100) / 100;
+    const subtotal = Math.round(lines.reduce((s, l) => s + l.p.price * l.qty, 0) * 100) / 100;
     const fee = v.method === 'delivery' ? pharmacy.delivery_fee : 0;
     const code = `MF-${Date.now().toString(36).toUpperCase().slice(-5)}${crypto.randomInt(10, 99)}`;
     const rxStatus = lines.some((l) => l.inv.requires_prescription) ? 'pending' : 'none';
@@ -231,7 +234,8 @@ r.post('/orders', async (req, res) => {
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, online ? 'awaiting_payment' : 'pending', code, req.user.id, pharmacy.id, v.method, v.deliveryAddress ?? null,
       v.deliveryLat ?? null, v.deliveryLng ?? null, v.paymentMethod, subtotal, fee, subtotal + fee, v.note ?? null, v.prescriptionId ?? null, rxStatus, rName, rPhone)).id);
     for (const l of lines) {
-      await db.run('INSERT INTO order_items (order_id, medicine_id, name, strength, unit_price, quantity) VALUES (?, ?, ?, ?, ?, ?)', id, l.inv.medicine_id, l.inv.name, l.inv.strength, l.inv.price, l.qty);
+      await db.run('INSERT INTO order_items (order_id, medicine_id, name, strength, unit_price, list_price, price_tag, quantity) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        id, l.inv.medicine_id, l.inv.name, l.inv.strength, l.p.price, l.p.was, l.p.tag, l.qty);
     }
     if (online) await db.run(`INSERT INTO order_events (order_id, status, note) VALUES (?, 'awaiting_payment', 'Waiting for payment')`, id);
     else await db.run(`INSERT INTO order_events (order_id, status, note) VALUES (?, 'pending', 'Order placed')`, id);

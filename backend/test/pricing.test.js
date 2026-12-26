@@ -88,3 +88,61 @@ test('PATCH discount validates', async () => {
   r = await call('PATCH', p, { discount: null }, S.t);
   assert.equal(r.status, 200); assert.equal(r.body.item.discount, null); assert.equal(r.body.item.discountedPrice, null);
 });
+
+// ---------- Task 3: the right price everywhere ----------
+const T3 = {};
+const order = (extra = {}) => call('POST', '/patient/orders', { pharmacyId: S.ph, method: 'pickup', paymentMethod: 'cash', items: [{ medicineId: T3.insMed, quantity: 2 }], ...extra }, T3.tp);
+test('set up a sale, an insured price and a verified patient', async () => {
+  T3.saleMed = (await db.get(`INSERT INTO medicines (name, strength, form) VALUES ('Zincovit', '20mg', 'Tablets') RETURNING id`)).id;
+  T3.insMed = (await db.get(`INSERT INTO medicines (name, strength, form) VALUES ('Zentel', '400mg', 'Tablets') RETURNING id`)).id;
+  await db.run(`INSERT INTO inventory (pharmacy_id, medicine_id, price, quantity, discount_kind, discount_value, discount_for) VALUES (?, ?, 24, 50, 'percent', 10, 'everyone')`, S.ph, T3.saleMed);
+  await db.run(`INSERT INTO inventory (pharmacy_id, medicine_id, price, quantity, discount_kind, discount_value, discount_for) VALUES (?, ?, 24, 50, 'percent', 10, 'insured')`, S.ph, T3.insMed);
+  T3.pid = (await db.get(`INSERT INTO patients (first_name, last_name, phone, email, password_hash, email_verified) VALUES ('Kofi','Mensah','+233209300001','kofi3@x.gh','x',1) RETURNING id`)).id;
+  await db.run(`INSERT INTO insurance_cards (patient_id, insurer, member_no_enc, expires_on, front_file_id, status) VALUES (?, 'NHIS', 'x', ?, 'f', 'verified')`, T3.pid, addDays(todayUtc(), 30));
+  T3.tp = await token('patient', T3.pid);
+});
+
+test('public lines show sale and insured hint', async () => {
+  const stock = (await call('GET', `/pharmacies/${S.ph}`)).body.stock;
+  const sale = stock.find((s) => s.medicine.id === T3.saleMed); const ins = stock.find((s) => s.medicine.id === T3.insMed);
+  assert.deepEqual([sale.price, sale.was, sale.tag], [21.6, 24, 'sale']);
+  assert.deepEqual([ins.price, ins.was, ins.tag, ins.insuredPrice], [24, null, null, 21.6]);
+  const home = (await call('GET', '/home?lat=5.56&lng=-0.18')).body;
+  const offer = home.offers.find((o) => o.medicine.id === T3.saleMed);
+  assert.deepEqual([offer.price, offer.was, offer.tag], [21.6, 24, 'sale']);
+});
+
+test('insured patient sees insured price', async () => {
+  const stock = (await call('GET', `/pharmacies/${S.ph}`, null, T3.tp)).body.stock;
+  const ins = stock.find((s) => s.medicine.id === T3.insMed);
+  assert.deepEqual([ins.price, ins.was, ins.tag, ins.insuredPrice], [21.6, 24, 'insured', null]);
+  // A second pharmacy at 22: insured patient's price (21.6) is cheaper, anyone else's (24) isn't.
+  const ph2 = (await db.get(`INSERT INTO pharmacies (name, owner_name, email, phone, password_hash, license_number, address, area, city, lat, lng, approval_status, subscription_status, email_verified)
+    VALUES ('Second Pharmacy', 'O', 'second@x.gh', '+233244000333', 'x', 'PC/P2', 'addr', 'Osu', 'Accra', 5.57, -0.19, 'approved', 'active', 1) RETURNING id`)).id;
+  await db.run('INSERT INTO inventory (pharmacy_id, medicine_id, price, quantity) VALUES (?, ?, 22, 50)', ph2, T3.insMed);
+  const mine = (await call('GET', `/medicines/${T3.insMed}/pharmacies?sort=price`, null, T3.tp)).body;
+  assert.equal(mine.pharmacies[0].pharmacy.id, S.ph); assert.equal(mine.cheapest, 21.6);
+  const anon = (await call('GET', `/medicines/${T3.insMed}/pharmacies?sort=price`)).body;
+  assert.equal(anon.pharmacies[0].pharmacy.id, ph2); assert.equal(anon.cheapest, 22);
+});
+
+test('order charges insured price and records it', async () => {
+  const r = await order();
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  const o = (await call('GET', `/patient/orders/${r.body.order.id}`, null, T3.tp)).body.order;
+  assert.deepEqual([o.items[0].unitPrice, o.items[0].listPrice, o.items[0].priceTag], [21.6, 24, 'insured']);
+  assert.equal(o.subtotal, 43.2);
+});
+
+test('expired card pays normal price', async () => {
+  await db.run('UPDATE insurance_cards SET expires_on = ? WHERE patient_id = ?', addDays(todayUtc(), -1), T3.pid);
+  const r = await order();
+  const o = (await call('GET', `/patient/orders/${r.body.order.id}`, null, T3.tp)).body.order;
+  assert.deepEqual([o.items[0].unitPrice, o.items[0].listPrice, o.items[0].priceTag], [24, null, null]);
+  assert.equal(o.subtotal, 48);
+});
+
+test('search minPrice uses sale price', async () => {
+  const res = (await call('GET', '/medicines/search?q=Zincovit')).body.results;
+  assert.equal(res[0].minPrice, 21.6);
+});
