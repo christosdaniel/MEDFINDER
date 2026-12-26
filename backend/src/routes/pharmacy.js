@@ -1,6 +1,7 @@
 // Pharmacy web app API: registration, profile & location, stock management,
 // Excel/CSV/Access import, sync key for the stock-sync agent, orders, subscription.
 import { Router } from 'express';
+import { pushDeviceRoutes } from '../modules/push/push.routes.js';
 import multer from 'multer';
 import crypto from 'node:crypto';
 import { db, tx, getSetting } from '../db.js';
@@ -126,6 +127,7 @@ r.use('/auth', pharmacyAuthRoutes({
 // ---------- Signed-in pharmacy ----------
 r.use(requireAuth('pharmacy'));
 r.use('/security', securityRoutes('pharmacy'));
+r.use('/push', pushDeviceRoutes('pharmacy'));
 r.use('/privacy', privacyRoutes('pharmacy'));
 r.use('/payouts', payoutRoutes({ payouts }));
 

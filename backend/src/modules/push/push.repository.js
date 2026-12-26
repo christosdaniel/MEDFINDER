@@ -10,7 +10,9 @@ export function createPushRepo(db) {
           p256dh = EXCLUDED.p256dh, auth = EXCLUDED.auth, platform = EXCLUDED.platform, session_id = EXCLUDED.session_id, last_seen_at = now()`,
       accountType, accountId, kind, token, p256dh, auth, platform, sessionId);
     },
-    list: (accountType, accountId) => db.all(`SELECT ${cols} FROM push_devices WHERE account_type = ? AND account_id = ? ORDER BY id`, accountType, accountId),
+    /** Devices that may get notifications: their session (if any) is still signed in. */
+    list: (accountType, accountId) => db.all(`SELECT ${cols} FROM push_devices d WHERE account_type = ? AND account_id = ?
+      AND (session_id IS NULL OR EXISTS (SELECT 1 FROM sessions s WHERE s.id = d.session_id AND s.revoked_at IS NULL AND s.expires_at > now())) ORDER BY id`, accountType, accountId),
     byToken: (token) => db.get(`SELECT ${cols} FROM push_devices WHERE token = ?`, token),
     removeToken: (token) => db.run('DELETE FROM push_devices WHERE token = ?', token),
     removeOwned: (accountType, accountId, token) => db.run('DELETE FROM push_devices WHERE account_type = ? AND account_id = ? AND token = ?', accountType, accountId, token),

@@ -19,6 +19,7 @@ import { paymentRoutes } from './modules/payments/payments.routes.js';
 import { refunds } from './modules/payments/index.js';
 import { places } from './modules/places/index.js';
 import { placesRoutes } from './modules/places/places.routes.js';
+import { pushPublicRoutes } from './modules/push/push.routes.js';
 
 export function createApp() {
   registerAuditSubscribers(bus, createAuditRepo(db));
@@ -45,6 +46,7 @@ export function createApp() {
     database: db.kind === 'postgres' ? 'postgres' : 'embedded',
     // How sign-up codes are delivered: email | sms | console (local testing) | unavailable.
     codes: identity.codes.status() }));
+  app.use('/api/push', pushPublicRoutes());
   app.use('/api', publicRoutes);
   app.use('/api/patient', patientRoutes);
   app.use('/api/pharmacy', pharmacyRoutes);

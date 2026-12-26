@@ -36,8 +36,8 @@ after(async () => { resetPushSenders(); server.close(); await closeDb(); });
 
 /** A sender that records what it was asked to send; `answer(device)` decides the result. */
 const recorder = (answer = () => 'ok') => { const sent = []; return { sent, send: async (d, p) => { sent.push({ d, p }); return answer(d); } }; };
-const webDevice = (accountId, n) => pushRepo.add({ accountType: 'patient', accountId, kind: 'web', token: `https://push.example.com/${n}`, p256dh: 'p', auth: 'a', platform: 'web', sessionId: `s-${n}` });
-const fcmDevice = (accountId, n) => pushRepo.add({ accountType: 'patient', accountId, kind: 'fcm', token: `fcm-token-${n}-xxxxxxxx`, platform: 'android', sessionId: `s-${n}` });
+const webDevice = (accountId, n) => pushRepo.add({ accountType: 'patient', accountId, kind: 'web', token: `https://push.example.com/${n}`, p256dh: 'p', auth: 'a', platform: 'web', sessionId: null });
+const fcmDevice = (accountId, n) => pushRepo.add({ accountType: 'patient', accountId, kind: 'fcm', token: `fcm-token-${n}-xxxxxxxx`, platform: 'android', sessionId: null });
 
 test('lockScreenText hides prescription and insurance details', () => {
   assert.deepEqual(lockScreenText({ type: 'prescription_rejected', title: 'Order MF-1001 declined', body: 'Adom: wrong dose', data: { code: 'MF-1001' } }),
@@ -123,4 +123,101 @@ test('fcm sender builds an HTTP v1 request and maps UNREGISTERED to gone', async
   assert.equal(await fcm.send(device, { title: 'T', body: 'B', channel: 'orders', data: {} }), 'gone');
   reply = { status: 500, body: { error: { status: 'INTERNAL' } } };
   assert.equal(await fcm.send(device, { title: 'T', body: 'B', channel: 'orders', data: {} }), 'error');
+});
+
+// ---------- Device routes and the account lifecycle ----------
+async function call(method, url, { token, body } = {}) {
+  const h = { 'Content-Type': 'application/json' };
+  if (token) h.Authorization = `Bearer ${token}`;
+  const res = await fetch(base + url, { method, headers: h, body: body ? JSON.stringify(body) : undefined });
+  return { status: res.status, ...(await res.json().catch(() => ({}))) };
+}
+const patientLogin = async (phone) => (await call('POST', '/patient/auth/login', { body: { login: phone, password: 'Secret123' } })).token;
+const sub = (n) => ({ kind: 'web', platform: 'web', subscription: { endpoint: `https://push.example.com/route-${n}`, keys: { p256dh: 'BPk-key', auth: 'auth-key' } } });
+
+test('a patient registers a phone and a browser, then turns the browser off', async () => {
+  await pushRepo.removeAll('patient', ama);
+  const t = await patientLogin('+233241110000');
+  assert.equal((await call('POST', '/patient/push/devices', { token: t, body: { kind: 'fcm', token: 'fcm-route-phone-1', platform: 'android' } })).status, 201);
+  assert.equal((await call('POST', '/patient/push/devices', { token: t, body: sub(1) })).status, 201);
+  assert.equal((await pushRepo.list('patient', ama)).length, 2);
+  assert.equal((await call('DELETE', '/patient/push/devices', { token: t, body: { endpoint: 'https://push.example.com/route-1' } })).status, 200);
+  assert.deepEqual((await pushRepo.list('patient', ama)).map((d) => d.token), ['fcm-route-phone-1']);
+  await new Promise((r) => setTimeout(r, 50));
+  assert.ok(await db.get(`SELECT id FROM audit_log WHERE action = 'push.device_added' AND actor_id = ?`, ama));
+  assert.ok(await db.get(`SELECT id FROM audit_log WHERE action = 'push.device_removed' AND actor_id = ?`, ama));
+});
+
+test('the same phone registered by a second patient moves to them', async () => {
+  const tk = await patientLogin('+233241110001');
+  await call('POST', '/patient/push/devices', { token: tk, body: { kind: 'fcm', token: 'fcm-route-phone-1', platform: 'android' } });
+  assert.equal((await pushRepo.list('patient', ama)).length, 0);
+  assert.ok((await pushRepo.list('patient', kofi)).some((d) => d.token === 'fcm-route-phone-1'));
+});
+
+test("signing out removes only that session's devices", async () => {
+  await pushRepo.removeAll('patient', ama);
+  const t1 = await patientLogin('+233241110000'); const t2 = await patientLogin('+233241110000');
+  await call('POST', '/patient/push/devices', { token: t1, body: { kind: 'fcm', token: 'fcm-route-a', platform: 'android' } });
+  await call('POST', '/patient/push/devices', { token: t2, body: { kind: 'fcm', token: 'fcm-route-b', platform: 'android' } });
+  await call('POST', '/patient/security/logout', { token: t1 });
+  assert.deepEqual((await pushRepo.list('patient', ama)).map((d) => d.token), ['fcm-route-b']);
+});
+
+test('a device whose session ended another way gets nothing', async () => {
+  const t3 = await patientLogin('+233241110000');
+  await call('POST', '/patient/push/devices', { token: t3, body: sub('ended') });
+  const t4 = await patientLogin('+233241110000');
+  await call('POST', '/patient/security/sessions/revoke-all', { token: t4 }); // signs out every other session
+  const web = recorder(); setPushSenders({ fcm: null, web });
+  await push.send('patient', ama, { type: 'welcome', title: 'Hi', body: 'x' });
+  assert.equal(web.sent.length, 0);
+});
+
+test("a pharmacy can't remove a patient's device", async () => {
+  const id = (await db.get(`INSERT INTO pharmacies (name, owner_name, email, phone, password_hash, license_number, address, lat, lng, approval_status, email_verified, consent_version, consented_at)
+    VALUES ('P', 'O', 'p@x.gh', '+233200000009', ?, 'L1', 'A', 5.6, -0.2, 'approved', 1, '${POLICY_VERSION}', now()) RETURNING id`, await hashPassword('Secret123'))).id;
+  const tp = (await call('POST', '/pharmacy/auth/login', { body: { email: 'p@x.gh', password: 'Secret123' } })).token;
+  assert.ok(tp, 'pharmacy signs in');
+  await call('DELETE', '/pharmacy/push/devices', { token: tp, body: { token: 'fcm-route-b' } });
+  assert.equal((await pushRepo.byToken('fcm-route-b'))?.account_id, ama); // still the patient's
+  assert.equal((await call('POST', '/pharmacy/push/devices', { token: tp, body: sub('ph') })).status, 201);
+  assert.equal((await pushRepo.list('pharmacy', id)).length, 1);
+});
+
+test('the data download lists devices without their codes', async () => {
+  const t = await patientLogin('+233241110000');
+  const data = await call('GET', '/patient/privacy/export', { token: t });
+  assert.ok(data.devices.some((d) => d.platform === 'android' && d.addedAt));
+  assert.ok(!JSON.stringify(data).includes('fcm-route-b'));
+});
+
+test('deleting the account removes its devices', async () => {
+  const t = await patientLogin('+233241110000');
+  assert.equal((await call('DELETE', '/patient/me', { token: t, body: { password: 'Secret123' } })).status, 200);
+  assert.equal((await db.get(`SELECT COUNT(*) AS n FROM push_devices WHERE account_type = 'patient' AND account_id = ?`, ama)).n, 0);
+});
+
+test('removing an admin removes their devices', async () => {
+  const ta = (await call('POST', '/admin/auth/login', { body: { email: 'admin@test.gh', password: 'Admin@12345' } })).token;
+  await call('POST', '/admin/admins', { token: ta, body: { name: 'Temp', email: 'temp@test.gh', password: 'Kenkey2024x' } });
+  const tt = (await call('POST', '/admin/auth/login', { body: { email: 'temp@test.gh', password: 'Kenkey2024x' } })).token;
+  assert.equal((await call('POST', '/admin/push/devices', { token: tt, body: sub('admin') })).status, 201);
+  const temp = (await db.get(`SELECT id FROM admins WHERE email = 'temp@test.gh'`)).id;
+  await call('DELETE', `/admin/admins/${temp}`, { token: ta, body: { password: 'Admin@12345' } });
+  assert.equal((await pushRepo.list('admin', temp)).length, 0);
+});
+
+test('the browser key is public and stable', async () => {
+  const a = await call('GET', '/push/web-key'); const b = await call('GET', '/push/web-key');
+  assert.equal(a.status, 200); assert.equal(a.key, b.key); assert.equal(a.key, await webPublicKey());
+});
+
+test('a bad subscription is refused', async () => {
+  const t = await patientLogin('+233241110001');
+  const r = await call('POST', '/patient/push/devices', { token: t, body: { ...sub(0), subscription: { endpoint: 'http://x', keys: { p256dh: 'a', auth: 'b' } } } });
+  assert.equal(r.status, 400);
+  assert.equal(r.error, "This device can't receive notifications");
+  assert.equal((await call('POST', '/patient/push/devices', { token: t, body: { kind: 'fcm', token: 'short', platform: 'android' } })).status, 400);
+  assert.equal((await call('POST', '/patient/push/devices', { token: t, body: { kind: 'fcm', token: 'fcm-long-enough-1', platform: 'windows' } })).status, 400);
 });
