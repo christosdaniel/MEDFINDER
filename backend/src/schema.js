@@ -113,6 +113,11 @@ CREATE TABLE IF NOT EXISTS inventory (
   UNIQUE (pharmacy_id, medicine_id)
 );
 CREATE INDEX IF NOT EXISTS idx_inventory_medicine ON inventory (medicine_id);
+-- Discount on a stock item (phase 3): percent off or a new price, for everyone or insured patients.
+ALTER TABLE inventory ADD COLUMN IF NOT EXISTS discount_kind TEXT;
+ALTER TABLE inventory ADD COLUMN IF NOT EXISTS discount_value DOUBLE PRECISION;
+ALTER TABLE inventory ADD COLUMN IF NOT EXISTS discount_for TEXT;
+ALTER TABLE inventory ADD COLUMN IF NOT EXISTS discount_ends_on DATE;
 
 CREATE TABLE IF NOT EXISTS orders (
   id SERIAL PRIMARY KEY,
@@ -146,6 +151,9 @@ CREATE TABLE IF NOT EXISTS order_items (
   unit_price DOUBLE PRECISION NOT NULL,
   quantity INTEGER NOT NULL
 );
+-- What the patient paid vs the normal price, when a discount applied (phase 3).
+ALTER TABLE order_items ADD COLUMN IF NOT EXISTS list_price DOUBLE PRECISION;
+ALTER TABLE order_items ADD COLUMN IF NOT EXISTS price_tag TEXT;
 
 CREATE TABLE IF NOT EXISTS order_events (
   id SERIAL PRIMARY KEY,
