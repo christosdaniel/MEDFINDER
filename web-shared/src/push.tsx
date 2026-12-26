@@ -26,7 +26,9 @@ function keyBytes(base64url: string) {
 const registration = async () => navigator.serviceWorker.register(`${scope()}sw.js`, { scope: scope() });
 
 export async function webPushStatus(base: string): Promise<WebPushStatus> {
-  if (!supported()) return isIos() && !standalone() ? 'needs-home-screen' : 'unsupported';
+  // iPhone and iPad only allow web notifications once the site is on the Home Screen.
+  if (isIos() && !standalone()) return 'needs-home-screen';
+  if (!supported()) return 'unsupported';
   if (Notification.permission === 'denied') return 'blocked';
   const reg = await navigator.serviceWorker.getRegistration(scope());
   const sub = await reg?.pushManager.getSubscription();

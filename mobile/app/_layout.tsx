@@ -3,6 +3,7 @@ import { Stack, router } from 'expo-router';
 import { Platform, View } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { routeForNotification, setUpChannels } from '../lib/push';
+import { addInstallTags } from '../lib/web-base';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { SessionProvider } from '../lib/session';
@@ -45,7 +46,7 @@ function Shell() {
 /** A tapped notification opens its screen: the order, the insurance card or the medicine. */
 function useNotificationTaps() {
   useEffect(() => {
-    if (Platform.OS === 'web') return; // browsers open the page from the service worker
+    if (Platform.OS === 'web') { addInstallTags(); return; } // browsers open the page from the service worker
     setUpChannels().catch(() => {});
     const open = (r: Notifications.NotificationResponse | null) => {
       if (r) router.push(routeForNotification(r.notification.request.content.data as Record<string, unknown>) as never);
