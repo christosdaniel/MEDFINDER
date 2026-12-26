@@ -66,7 +66,7 @@ export function createApi(storageKey: string) {
     post: <T = any>(p: string, b?: unknown) => request<T>('POST', p, b ?? {}),
     patch: <T = any>(p: string, b?: unknown) => request<T>('PATCH', p, b ?? {}),
     put: <T = any>(p: string, b?: unknown) => request<T>('PUT', p, b ?? {}),
-    del: <T = any>(p: string) => request<T>('DELETE', p),
+    del: <T = any>(p: string, body?: unknown) => request<T>('DELETE', p, body),
     /** Download a file from an authenticated endpoint. */
     async download(path: string, filename: string) {
       const token = getToken();
