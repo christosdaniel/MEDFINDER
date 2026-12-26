@@ -98,6 +98,7 @@ New work goes into `modules/`. Older routers move over when they are next change
 | Prescriptions: saved files, pharmacy comparison, AI reading (paid plan only), pharmacist decision | `modules/prescriptions` (`reader.js` is a Strategy: AI or none) |
 | Export, consent, deletion, retention | `modules/privacy` |
 | Place search, place details, address under the pin | `modules/places`: our server asks Google (Places API (New) + Geocoding) with a server key, caches answers for 10 minutes and rate-limits per device; the app never sends patient identity to Google |
+| Notifications on phones and browsers | `modules/push`: `notify()` writes the in-app notification, then hands it to `push.send` without waiting; one row per device in `push_devices` (unique token, tied to the session); sends through Firebase (FCM HTTP v1, only when `FIREBASE_SERVICE_ACCOUNT` is set) or Web Push (VAPID keys made on first use, private key encrypted in `settings`); 10 s timeout, one retry, gone devices removed; lock-screen text for prescriptions and insurance stays general |
 | Paying in the app, payout accounts, refunds | `modules/payments`: `gateway.js` is a Strategy (Paystack, or a local stand-in outside production); refunds subscribe to `order.cancelled` (Observer); the webhook is checked against Paystack's signature on the raw body |
 | Catalogue, search, pharmacies | `routes/public.js` (to move) |
 | Orders | `routes/patient.js`, `routes/pharmacy.js`, `routes/orders-common.js` (order rules stay here; the prescription decision lives in `modules/prescriptions/decision.js`) |
