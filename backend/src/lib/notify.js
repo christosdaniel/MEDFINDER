@@ -1,4 +1,5 @@
 import { db } from '../db.js';
+import { push } from '../modules/push/index.js';
 
 /** Store an in-app notification (apps poll /notifications). */
 export async function notify(recipientType, recipientId, type, title, body, data) {
@@ -6,7 +7,9 @@ export async function notify(recipientType, recipientId, type, title, body, data
     `INSERT INTO notifications (recipient_type, recipient_id, type, title, body, data) VALUES (?, ?, ?, ?, ?, ?)`,
     recipientType, recipientId, type, title, body, data ? JSON.stringify(data) : null,
   );
-  // Hook for real push notifications (Expo push / FCM) can be added here using patients.push_token.
+  // Also to the person's phones and browsers; never waited for, never fails the caller.
+  push.send(recipientType, recipientId, { type, title, body, data: data ?? undefined })
+    .catch((e) => console.warn('push failed:', e?.message));
 }
 
 /** After stock changes, tell patients waiting on a restock alert. */
