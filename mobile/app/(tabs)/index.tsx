@@ -9,6 +9,7 @@ import MedicineIcon from '../../components/MedicineIcon';
 import { CartBar, CategoryRail, MedicineTile, PharmacyCard } from '../../components/cards';
 import { ProfilePic } from '../../components/Photo';
 import PrescriptionEntry from '../../components/PrescriptionEntry';
+import HomeScreenPrompt from '../../components/HomeScreenPrompt';
 import { api, type MedicineSummary, type PharmacySummary, type StockLine } from '../../lib/api';
 import { useApi, useSession } from '../../lib/session';
 import { pickLocation } from '../../lib/pick';
@@ -72,6 +73,7 @@ export default function HomeScreen() {
         </View>
 
         <View style={{ gap: 28, paddingTop: 20 }}>
+          <HomeScreenPrompt />
           <PrescriptionEntry />
           <CategoryRail />
 

@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Badge, Button, Field, PhotoPicker, SecurityPanel, fmtDate, imageUrl, useToast } from '@medfinder/web-shared';
+import { PushSwitch } from '@medfinder/web-shared';
 import { api } from '../api';
 import { useAuth } from '../auth';
 import LocationPicker from '../components/LocationPicker';
@@ -29,6 +30,10 @@ export default function Profile() {
   return (
     <form className="stack" onSubmit={save}>
       {error && <div className="error-box">{error}</div>}
+      <div className="card stack">
+        <h3>Notifications</h3>
+        <PushSwitch api={api} base="/pharmacy" hint="New orders, cancellations and low stock, even when this tab is closed." />
+      </div>
       <div className="card">
         <h3>Profile picture</h3>
         <p className="muted small mt-s">Your logo or a photo of your shopfront. Patients see it in search results and on your pharmacy page, so they can recognise you.</p>

@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { api, type Admin } from './api';
+import { syncWebPush, turnOffWebPush } from '@medfinder/web-shared';
 
 type Ctx = { admin: Admin | null; ready: boolean; signIn: (t: string, a: Admin) => void; signOut: () => void; refresh: () => void };
 const AuthCtx = createContext<Ctx>(null as unknown as Ctx);
@@ -16,8 +17,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     <AuthCtx.Provider value={{
       admin, ready,
       refresh: () => { api.get('/admin/me').then((r) => setAdmin(r.admin)).catch(() => {}); },
-      signIn: (t, a) => { api.setToken(t); setAdmin(a); },
-      signOut: () => { api.signOut('/admin/security/logout'); setAdmin(null); },
+      signIn: (t, a) => { api.setToken(t); setAdmin(a); syncWebPush(api, '/admin'); },
+      // This browser stops getting this account's notifications, then the session ends.
+      signOut: () => { turnOffWebPush(api, '/admin').catch(() => {}).finally(() => api.signOut('/admin/security/logout')); setAdmin(null); },
     }}>{children}</AuthCtx.Provider>
   );
 }

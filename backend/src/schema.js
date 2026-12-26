@@ -255,6 +255,21 @@ CREATE TABLE IF NOT EXISTS announcements (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+CREATE TABLE IF NOT EXISTS push_devices (
+  id SERIAL PRIMARY KEY,
+  account_type TEXT NOT NULL,               -- patient | pharmacy | admin
+  account_id INTEGER NOT NULL,
+  kind TEXT NOT NULL,                       -- fcm (phone) | web (browser)
+  token TEXT NOT NULL UNIQUE,               -- FCM token, or the Web Push endpoint
+  p256dh TEXT,
+  auth TEXT,
+  platform TEXT NOT NULL,                   -- android | ios | web
+  session_id TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  last_seen_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_push_devices_account ON push_devices (account_type, account_id);
+
 CREATE TABLE IF NOT EXISTS settings (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL

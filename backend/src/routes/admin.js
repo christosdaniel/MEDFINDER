@@ -1,6 +1,7 @@
 // Admin console API: verify pharmacies, oversee patients & orders, handle
 // complaints, switch features on/off for both apps, announcements, settings.
 import { Router } from 'express';
+import { pushDeviceRoutes } from '../modules/push/push.routes.js';
 import { db, getSetting, tx } from '../db.js';
 import { auditRoutes } from '../modules/audit/audit.routes.js';
 import { createAuditRepo } from '../modules/audit/audit.repository.js';
@@ -33,6 +34,7 @@ r.use('/auth', adminAuthRoutes());
 r.use(requireAuth('admin'));
 r.use('/insurance', adminInsuranceRoutes());
 r.use('/security', securityRoutes('admin'));
+r.use('/push', pushDeviceRoutes('admin'));
 
 r.get('/me', async (req, res) => {
   const a = (await db.get('SELECT id, name, email, totp_enabled FROM admins WHERE id = ?', req.user.id));
@@ -338,6 +340,7 @@ r.delete('/admins/:id', rateLimit({ max: 10, windowMs: 15 * 60_000 }), async (re
   await tx(async () => {
     await db.run(`UPDATE sessions SET revoked_at = now() WHERE account_type = 'admin' AND account_id = ? AND revoked_at IS NULL`, id);
     await db.run(`DELETE FROM notifications WHERE recipient_type = 'admin' AND recipient_id = ?`, id);
+    await db.run(`DELETE FROM push_devices WHERE account_type = 'admin' AND account_id = ?`, id);
     await db.run('DELETE FROM admins WHERE id = ?', id);
   });
   await audit(req, 'admin.remove', target.email);

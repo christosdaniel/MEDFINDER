@@ -1,5 +1,6 @@
 import { useNavigate } from 'react-router-dom';
-import { Badge, Bars, Empty, Icon, Spinner, Stat, money, timeAgo, useLoad } from '@medfinder/web-shared';
+import { useState } from 'react';
+import { Badge, Bars, Empty, Icon, Spinner, Stat, money, timeAgo, useLoad, useWebPush } from '@medfinder/web-shared';
 import { api, type Order } from '../api';
 import { useAuth } from '../auth';
 
@@ -12,6 +13,7 @@ export default function Dashboard() {
   const s = data.stats;
   return (
     <>
+      <PushBanner />
       <div className="hero">
         <span className="hero-mark"><Icon name="pill" size={220} /></span>
         <div>
@@ -87,5 +89,22 @@ export default function Dashboard() {
         </div>
       </div>
     </>
+  );
+}
+
+const BANNER_OFF = 'mf_push_banner_off';
+/** Until notifications are on (or dismissed): new orders can be missed when this tab is in the background. */
+function PushBanner() {
+  const { status, busy, turnOn } = useWebPush(api, '/pharmacy');
+  const [off, setOff] = useState(() => localStorage.getItem(BANNER_OFF) === '1');
+  if (off || status !== 'off') return null;
+  return (
+    <div className="banner amber" role="status" style={{ justifyContent: 'space-between', flexWrap: 'wrap', marginBottom: 16 }}>
+      <span><Icon name="bell" size={18} /> Turn on notifications so you don't miss new orders</span>
+      <div className="row">
+        <button className="btn btn-primary btn-sm" disabled={busy} onClick={turnOn}>Turn on</button>
+        <button className="link-btn" style={{ color: 'inherit' }} onClick={() => { localStorage.setItem(BANNER_OFF, '1'); setOff(true); }}>Not now</button>
+      </div>
+    </div>
   );
 }

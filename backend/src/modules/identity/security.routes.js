@@ -1,6 +1,7 @@
 // Account security for every role, mounted at /api/<role>/security (signed in):
 // two-step login, signed-in devices, password change.
 import { Router } from 'express';
+import { pushRepo } from '../push/index.js';
 import { bad } from '../../lib/http.js';
 import { rateLimit } from '../../lib/auth.js';
 import { identity } from './index.js';
@@ -33,7 +34,11 @@ export function securityRoutes(role) {
   });
   r.delete('/sessions/:id', async (req, res) => { await identity.sessions.revoke(role, req.user.id, req.params.id); res.json({ ok: true }); });
   // Sign out on this device: the token stops working everywhere, not only on the phone.
-  r.post('/logout', async (req, res) => { await identity.sessions.revoke(role, req.user.id, req.user.sid); res.json({ ok: true }); });
+  r.post('/logout', async (req, res) => {
+    await pushRepo.removeSession(role, req.user.id, req.user.sid); // this device stops getting notifications
+    await identity.sessions.revoke(role, req.user.id, req.user.sid);
+    res.json({ ok: true });
+  });
   r.post('/sessions/revoke-all', async (req, res) => { await identity.sessions.revokeAll(role, req.user.id, { except: req.user.sid }); res.json({ ok: true }); });
   r.post('/password', guard, async (req, res) => { await changePassword(role, req, req.body?.current, req.body?.password); res.json({ ok: true }); });
   return r;

@@ -34,7 +34,8 @@ Design references: [use case diagram](docs/diagrams/use_case_diagram.drawio), [a
 - **Sales and insured prices**: discounted items show the new price, the old price struck through, and a *Sale* or *Insured price* tag. Checkout always charges the price worked out on the server today.
 - **Track orders** live: placed → accepted → preparing → ready / on the way → completed. Cancel while still pending.
 - **Restock alerts**: "Notify me when available" when no pharmacy has a medicine.
-- **Notifications**, **report a pharmacy**, edit profile and address, change password, delete account.
+- **Notifications** in the app, and on the phone (Android, through Firebase) or browser (Web Push) once turned on: after the first order, or in *Profile → Appearance & preferences*. Tapping one opens the order, insurance card or medicine. On iPhone, add the website to the Home Screen first; the app shows how.
+- **Report a pharmacy**, edit profile and address, change password, delete account.
 - **Appearance & preferences**: light, dark or system theme; normal, large or extra-large text; default sort (nearest or cheapest) and default pickup or delivery. Saved on the account.
 - **Health assistant (AI)**: chat about a medicine, a symptom or an illness in plain language. It checks MedFinder's live stock and suggests pharmacies near you with the price, with safety rules built in (emergencies → call 112, prescription-only medicines, malaria testing). Works with Claude, or Google Gemini's free tier for testing; switch it on or off in the admin console (*Features → Health assistant*).
 - **Saved addresses**: home, work and others, with a default to pick at checkout.
@@ -53,6 +54,7 @@ Design references: [use case diagram](docs/diagrams/use_case_diagram.drawio), [a
 - **Orders**: new, in progress and history. Each order shows the **patient's name, phone (call / WhatsApp / SMS), email, delivery address and directions**. Accept or decline, then mark preparing, ready / out for delivery, completed. Stock is reserved when an order is accepted. Orders with a prescription medicine show the attached prescription (or "no prescription attached"); record **Prescription checked**, **Approve without prescription** or **Decline prescription** before accepting.
 - **Payouts**: add the Mobile Money wallet or bank account where payments in the app are sent (needs your password, and your two-step code if it is on; you are emailed on every change), and see each payment with Paystack's fee, any commission and your share. Orders paid in the app show **Paid in app**. In *Pharmacy profile* choose whether your rider collects cash on delivery.
 - **Subscription** (monthly plan, free trial, billing history) and **profile** settings.
+- **Notifications on this browser**: new orders, cancellations and low stock, even with the tab closed (dashboard banner or *Pharmacy profile*). While the portal is open, a new order also plays a short sound and shows a toast.
 
 ### Admin console
 - **Verify pharmacies**: review licence and details, approve, reject (with reason), suspend or reinstate. Pharmacies are notified.
@@ -61,6 +63,7 @@ Design references: [use case diagram](docs/diagrams/use_case_diagram.drawio), [a
 - **Insurance cards**: check each card's photos and details, approve, or say why it isn't accepted (the patient is notified). Every photo view is logged.
 - **Complaints**: investigate, warn the pharmacy, resolve (patient is notified).
 - **App control**: switch features on or off for the patient app and pharmacy portal (delivery, Mobile Money, restock alerts, stock import, sync agent, maintenance mode...), add new feature switches, and publish announcements. No app update needed.
+- **Notifications on this browser** for pharmacies waiting for approval (*Settings*).
 - Medicine catalogue clean-up and default medicine photos, system settings (subscription price, trial days, support phone, minimum app version), admin accounts and an audit log.
 
 ---
@@ -170,6 +173,16 @@ The patient app (web version), pharmacy portal and admin console publish to GitH
 - Prescriptions and insurance cards are stored encrypted (AES-256-GCM); every view is logged.
 - Security log for admins; data export, account deletion and consent tracking for patients.
 - [Privacy Policy](site/privacy.html) · [Terms](site/terms.html) · [Architecture](docs/ARCHITECTURE.md)
+
+## Notifications on phones and browsers (setup)
+
+Browser notifications work with no setup: the server makes its Web Push keys the first time they're needed. Phone notifications need Firebase:
+
+1. Create a free Firebase project ("MedFinder", Google Analytics off) and add an Android app with the package `gh.medfinder.app`.
+2. Download `google-services.json` and save its contents as the GitHub secret `GOOGLE_SERVICES_JSON`. The APK build adds it; without it the APK is built without phone notifications.
+3. In Firebase, *Project settings → Service accounts → Generate new private key*, and save the whole JSON as `FIREBASE_SERVICE_ACCOUNT` on Render. Without it phones are skipped and browsers still get notifications.
+4. Publishing on the Play Store is a separate step in Google Play Console (a one-off $25 fee, then a closed test with 12 testers for 14 days for a new personal account). Firebase doesn't publish anything.
+5. For iPhones: an Apple Developer account, an APNs key uploaded to Firebase, and an iOS build. Until then iPhone users add the website to their Home Screen.
 
 ## Going to production
 

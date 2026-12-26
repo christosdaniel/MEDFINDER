@@ -1,6 +1,7 @@
 // Patient accounts (sign up, OTP verification, login that is remembered),
 // orders, notifications, restock alerts and complaints.
 import { Router } from 'express';
+import { pushDeviceRoutes } from '../modules/push/push.routes.js';
 import crypto from 'node:crypto';
 import { db, tx } from '../db.js';
 import { config } from '../config.js';
@@ -63,6 +64,7 @@ r.use('/auth', patientAuthRoutes({
 // ---------- Everything below needs a signed-in patient ----------
 r.use(requireAuth('patient'));
 r.use('/security', securityRoutes('patient'));
+r.use('/push', pushDeviceRoutes('patient'));
 r.use('/privacy', privacyRoutes('patient'));
 r.use('/prescriptions', prescriptionRoutes());
 r.use('/insurance', patientInsuranceRoutes());

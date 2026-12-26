@@ -8,6 +8,7 @@ import { Button, Card, Chip, Empty, ErrorBox, Header, Input, s } from '../compon
 import { usePrefs } from '../lib/prefs';
 import { api, type Rx, type SavedAddress, type StockLine } from '../lib/api';
 import { PriceTag } from '../components/Price';
+import { maybeAskAfterOrder } from '../lib/push';
 import PrivateImage from '../components/PrivateImage';
 import { addPrescription, type RxSource } from '../lib/prescriptions';
 import MedicineIcon from '../components/MedicineIcon';
@@ -135,6 +136,7 @@ export default function Checkout() {
         await payOrder(r.order.id).catch(() => {});
       }
       router.replace({ pathname: '/order/[id]', params: { id: String(r.order.id), placed: '1' } });
+      maybeAskAfterOrder().catch(() => {}); // offer notifications for this order's updates
     } catch (e: any) { setError(e.message); } finally { setBusy(false); }
   };
 

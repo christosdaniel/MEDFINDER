@@ -4,7 +4,7 @@ import { POLICY_VERSION } from './policy-version.js';
 
 const TABLE = { patient: 'patients', pharmacy: 'pharmacies' };
 
-export function createPrivacyService({ db, sessions, files, bus, loadOrders, serializeOrder, deleteImage, prescriptions, insurance }) {
+export function createPrivacyService({ db, sessions, files, bus, loadOrders, serializeOrder, deleteImage, prescriptions, insurance, pushDevices }) {
   return {
     consentNeeded: (row) => (row.consent_version ?? null) !== POLICY_VERSION,
 
@@ -32,6 +32,7 @@ export function createPrivacyService({ db, sessions, files, bus, loadOrders, ser
         // Card details without the photos (they can be viewed in the app).
         insurance: await (async () => { const c = await insurance.forPatient(id); return c && { insurer: c.insurer, memberNumber: c.memberNumber, expiresOn: c.expiresOn, status: c.status, addedAt: c.createdAt }; })(),
         recentSearches: await db.all('SELECT query, created_at AS "createdAt" FROM recent_searches WHERE patient_id = ? ORDER BY id DESC', id),
+        devices: await pushDevices.listPublic('patient', id),
         sessions: (await sessions.list('patient', id)).map(({ device, createdAt, lastSeenAt }) => ({ device, createdAt, lastSeenAt })),
       };
       await bus.emit('account.data_exported', { actorType: 'patient', actorId: id, ip });
@@ -44,6 +45,7 @@ export function createPrivacyService({ db, sessions, files, bus, loadOrders, ser
       await prescriptions.removeAllFor(p.id);
       await insurance.remove(p.id, { ip });
       await sessions.revokeAll('patient', p.id);
+      await pushDevices.removeAll('patient', p.id);
       await deleteImage(p.avatar_image_id);
       for (const t of ['patient_addresses', 'favorites', 'restock_alerts', 'recent_searches']) await db.run(`DELETE FROM ${t} WHERE patient_id = ?`, p.id);
       await db.run(`DELETE FROM verification_codes WHERE account_type = 'patient' AND account_id = ?`, p.id);

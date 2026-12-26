@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { Badge, Button, Icon, Logo, NotificationBell, Thumb, imageUrl, timeAgo } from '@medfinder/web-shared';
+import { Badge, Button, Icon, Logo, NotificationBell, Thumb, imageUrl, timeAgo, useToast } from '@medfinder/web-shared';
 import { api } from './api';
 import { useAuth } from './auth';
 
@@ -19,12 +19,20 @@ export default function Layout() {
   const nav = useNavigate();
 
   useEffect(() => setMenu(false), [loc.pathname]);
+  const toast = useToast();
+  const lastPending = useRef<number | null>(null);
   useEffect(() => {
-    const load = () => api.get('/pharmacy/orders?status=pending').then((r) => setPending(r.orders.length)).catch(() => {});
+    const load = () => api.get('/pharmacy/orders?status=pending').then((r) => {
+      const n = r.orders.length;
+      // A new order while the portal is open: a short sound and a toast, as well as the count.
+      if (lastPending.current !== null && n > lastPending.current) { toast('New order'); chime(); }
+      lastPending.current = n;
+      setPending(n);
+    }).catch(() => {});
     load();
     const t = setInterval(() => { load(); refresh(); }, 30000);
     return () => clearInterval(t);
-  }, [refresh]);
+  }, [refresh, toast]);
 
   const loadNotifs = useCallback(() => api.get('/pharmacy/notifications'), []);
   const markRead = useCallback(() => api.post('/pharmacy/notifications/read'), []);
@@ -125,4 +133,18 @@ function StatusBanner() {
     );
   }
   return null;
+}
+
+/** Two short tones; browsers allow it once someone has clicked on the page. */
+function chime() {
+  try {
+    const ctx = new AudioContext();
+    [880, 1175].forEach((f, i) => {
+      const o = ctx.createOscillator(); const g = ctx.createGain();
+      o.frequency.value = f; g.gain.setValueAtTime(0.15, ctx.currentTime + i * 0.18);
+      g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.18 + 0.16);
+      o.connect(g).connect(ctx.destination); o.start(ctx.currentTime + i * 0.18); o.stop(ctx.currentTime + i * 0.18 + 0.17);
+    });
+    setTimeout(() => ctx.close(), 600);
+  } catch { /* no sound available */ }
 }
