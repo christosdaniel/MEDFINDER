@@ -33,6 +33,8 @@ jobs:
       GOOGLE_MAPS_ANDROID_KEY: ${{ secrets.GOOGLE_MAPS_ANDROID_KEY }}
       EXPO_NO_TELEMETRY: 1
       CI: 1
+      # Each build gets the next number (version 1.0.N); installed apps compare it to offer updates.
+      APP_BUILD: ${{ github.run_number }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -88,5 +90,5 @@ jobs:
           gh release delete android-latest --yes --cleanup-tag || true
           gh release create android-latest out/MedFinder.apk \
             --target "${{ github.sha }}" --prerelease \
-            --title "MedFinder for Android (latest build)" \
+            --title "MedFinder for Android (build ${APP_BUILD})" \
             --notes "Patient app for Android, built from ${{ github.ref_name }} at ${GITHUB_SHA::7}. Download MedFinder.apk on your phone, open it, and allow installing from this source when asked. Connects to ${EXPO_PUBLIC_API_URL}."

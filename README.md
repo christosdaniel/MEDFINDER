@@ -39,7 +39,7 @@ Design references: [use case diagram](docs/diagrams/use_case_diagram.drawio), [a
 - **Appearance & preferences**: light, dark or system theme; normal, large or extra-large text; default sort (nearest or cheapest) and default pickup or delivery. Saved on the account.
 - **Health assistant (AI)**: chat about a medicine, a symptom or an illness in plain language. It checks MedFinder's live stock and suggests pharmacies near you with the price, with safety rules built in (emergencies → call 112, prescription-only medicines, malaria testing). Works with Claude, or Google Gemini's free tier for testing; switch it on or off in the admin console (*Features → Health assistant*).
 - **Saved addresses**: home, work and others, with a default to pick at checkout.
-- **Android APK**: download from the [android-latest release](https://github.com/christosdaniel/MEDFINDER/releases/tag/android-latest).
+- **Android APK**: download from the [android-latest release](https://github.com/christosdaniel/MEDFINDER/releases/tag/android-latest). Each build is numbered (version 1.0.N). When a newer one is published the app offers it (*Download* / *Later*), and versions below the admin's *Minimum app version* must update before they can be used.
 
 ### Pharmacy web app
 - **Your page in the app**: cover photo and brand colour shown to patients, with a live preview. **Appearance**: light/dark theme and text size for staff.
