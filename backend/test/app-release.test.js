@@ -11,19 +11,19 @@ const { createApp } = await import('../src/app.js');
 const { dbReady, closeDb } = await import('../src/db.js');
 const { createReleaseLookup, setReleaseLookup } = await import('../src/lib/app-release.js');
 
-const release = (name) => ({ status: 200, json: { name, assets: [{ name: 'MedFinder.apk', browser_download_url: 'https://github.com/o/r/releases/download/android-latest/MedFinder.apk' }] } });
+const release = (build) => ({ status: 200, json: { build } });
 const fakeFetch = (replies) => { const calls = []; const f = async (url) => { calls.push(String(url)); const r = replies.shift() ?? { status: 500, json: {} }; if (r.throws) throw new Error('offline'); return { ok: r.status === 200, status: r.status, json: async () => r.json }; }; f.calls = calls; return f; };
 
-test('reads the build number and download link from the release', async () => {
-  const fetch = fakeFetch([release('MedFinder for Android (build 57)')]);
+test('reads the build number from the release\'s version.json (not the rate-limited API)', async () => {
+  const fetch = fakeFetch([release(57)]);
   const lookup = createReleaseLookup({ fetch, repo: 'o/r' });
   assert.deepEqual(await lookup(), { latestBuild: 57, downloadUrl: 'https://github.com/o/r/releases/download/android-latest/MedFinder.apk' });
-  assert.equal(fetch.calls[0], 'https://api.github.com/repos/o/r/releases/tags/android-latest');
+  assert.equal(fetch.calls[0], 'https://github.com/o/r/releases/download/android-latest/version.json');
 });
 
 test('asks GitHub at most once every 10 minutes', async () => {
   let t = 0;
-  const fetch = fakeFetch([release('MedFinder for Android (build 3)'), release('MedFinder for Android (build 4)')]);
+  const fetch = fakeFetch([release(3), release(4)]);
   const lookup = createReleaseLookup({ fetch, repo: 'o/r', now: () => t });
   assert.equal((await lookup()).latestBuild, 3);
   t = 9 * 60_000; assert.equal((await lookup()).latestBuild, 3);
@@ -31,10 +31,13 @@ test('asks GitHub at most once every 10 minutes', async () => {
   assert.equal(fetch.calls.length, 2);
 });
 
-test('GitHub down, or a release with no build number: no update offered, nothing thrown', async () => {
-  assert.equal(await createReleaseLookup({ fetch: fakeFetch([{ throws: true }]), repo: 'o/r' })(), null);
+test('GitHub down, or a release with no build number: no update offered, nothing thrown, reason logged', async () => {
+  const warned = []; const log = { warn: (m) => warned.push(m) };
+  assert.equal(await createReleaseLookup({ fetch: fakeFetch([{ throws: true }]), repo: 'o/r', log })(), null);
+  assert.equal(await createReleaseLookup({ fetch: fakeFetch([{ status: 403, json: {} }]), repo: 'o/r', log })(), null);
+  assert.match(warned.join(' '), /offline/); assert.match(warned.join(' '), /HTTP 403/);
   assert.equal(await createReleaseLookup({ fetch: fakeFetch([{ status: 404, json: {} }]), repo: 'o/r' })(), null);
-  assert.equal(await createReleaseLookup({ fetch: fakeFetch([release('MedFinder for Android (latest build)')]), repo: 'o/r' })(), null);
+  assert.equal(await createReleaseLookup({ fetch: fakeFetch([release('latest')]), repo: 'o/r' })(), null);
 });
 
 let base, server;

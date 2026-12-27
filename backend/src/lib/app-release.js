@@ -1,24 +1,21 @@
-// The newest Android build, from the "android-latest" GitHub release that CI publishes
-// ("MedFinder for Android (build N)"). Cached for 10 minutes; if GitHub can't be reached the
-// app is simply not offered an update.
+// The newest Android build. CI attaches version.json ({ "build": N }) to the "android-latest"
+// GitHub release; release downloads aren't held to the API's 60-an-hour limit for servers
+// without a token. Cached for 10 minutes; if GitHub can't be reached no update is offered.
 const TEN_MINUTES = 10 * 60_000;
 
-export function createReleaseLookup({ fetch = globalThis.fetch, repo = process.env.GITHUB_REPO || 'christosdaniel/MEDFINDER', now = Date.now, timeoutMs = 5000 } = {}) {
+export function createReleaseLookup({ fetch = globalThis.fetch, repo = process.env.GITHUB_REPO || 'christosdaniel/MEDFINDER', now = Date.now, timeoutMs = 5000, log = console } = {}) {
+  const base = `https://github.com/${repo}/releases/download/android-latest`;
   let cached = null; let at = -Infinity;
   return async function latestAndroidRelease() {
     if (now() - at < TEN_MINUTES) return cached;
     let result = null;
     try {
-      const res = await fetch(`https://api.github.com/repos/${repo}/releases/tags/android-latest`, {
-        headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'medfinder-api' }, signal: AbortSignal.timeout(timeoutMs),
-      });
+      const res = await fetch(`${base}/version.json`, { headers: { 'User-Agent': 'medfinder-api' }, redirect: 'follow', signal: AbortSignal.timeout(timeoutMs) });
       if (res.ok) {
-        const r = await res.json();
-        const build = Number(String(r.name ?? '').match(/\bbuild (\d+)\b/)?.[1]);
-        const apk = (r.assets ?? []).find((a) => /\.apk$/i.test(a.name ?? ''));
-        if (build > 0 && apk?.browser_download_url) result = { latestBuild: build, downloadUrl: apk.browser_download_url };
-      }
-    } catch { /* offline or slow: no update offered */ }
+        const build = Number((await res.json())?.build);
+        if (Number.isInteger(build) && build > 0) result = { latestBuild: build, downloadUrl: `${base}/MedFinder.apk` };
+      } else log.warn?.(`app release lookup: HTTP ${res.status}`);
+    } catch (e) { log.warn?.(`app release lookup: ${e?.message || e}`); }
     cached = result; at = now();
     return result;
   };

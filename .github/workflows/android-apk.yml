@@ -87,8 +87,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # version.json tells installed apps which build is newest (read by the API for /config).
+          printf '{"build":%s}\n' "$APP_BUILD" > out/version.json
           gh release delete android-latest --yes --cleanup-tag || true
-          gh release create android-latest out/MedFinder.apk \
+          gh release create android-latest out/MedFinder.apk out/version.json \
             --target "${{ github.sha }}" --prerelease \
             --title "MedFinder for Android (build ${APP_BUILD})" \
             --notes "Patient app for Android, built from ${{ github.ref_name }} at ${GITHUB_SHA::7}. Download MedFinder.apk on your phone, open it, and allow installing from this source when asked. Connects to ${EXPO_PUBLIC_API_URL}."
