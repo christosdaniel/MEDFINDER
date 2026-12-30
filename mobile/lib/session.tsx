@@ -21,8 +21,12 @@ export type Coords = { lat: number; lng: number; source: 'gps' | 'profile' | 'de
 // Fallback when location is unavailable: central Accra.
 const ACCRA: Coords = { lat: 5.5600, lng: -0.2057, source: 'default' };
 
-export type AppConfig = { aiTestMode: boolean; policyVersion: string; privacyUrl: string; termsUrl: string; mapsWebKey: string | null };
-const DEFAULT_CONFIG: AppConfig = { aiTestMode: false, policyVersion: '', mapsWebKey: null, privacyUrl: 'https://christosdaniel.github.io/MEDFINDER/privacy.html', termsUrl: 'https://christosdaniel.github.io/MEDFINDER/terms.html' };
+export type AppConfig = {
+  aiTestMode: boolean; policyVersion: string; privacyUrl: string; termsUrl: string; mapsWebKey: string | null;
+  /** Newest Android build and its download, and the oldest version still allowed (admin setting). */
+  android: { latestBuild: number; downloadUrl: string } | null; minAppVersion: string | null;
+};
+const DEFAULT_CONFIG: AppConfig = { aiTestMode: false, policyVersion: '', mapsWebKey: null, android: null, minAppVersion: null, privacyUrl: 'https://christosdaniel.github.io/MEDFINDER/privacy.html', termsUrl: 'https://christosdaniel.github.io/MEDFINDER/terms.html' };
 
 type Ctx = {
   ready: boolean;
@@ -97,7 +101,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       } catch { /* ignore */ }
       api.get('/config?app=patient').then((c) => {
         setFeatures(c.features); setAnnouncements(c.announcements); setSupportPhone(c.settings?.supportPhone ?? null);
-        setConfig({ aiTestMode: !!c.aiTestMode, policyVersion: c.policyVersion ?? '', mapsWebKey: c.mapsWebKey ?? null, privacyUrl: c.privacyUrl ?? DEFAULT_CONFIG.privacyUrl, termsUrl: c.termsUrl ?? DEFAULT_CONFIG.termsUrl });
+        setConfig({ aiTestMode: !!c.aiTestMode, policyVersion: c.policyVersion ?? '', mapsWebKey: c.mapsWebKey ?? null, privacyUrl: c.privacyUrl ?? DEFAULT_CONFIG.privacyUrl, termsUrl: c.termsUrl ?? DEFAULT_CONFIG.termsUrl,
+          android: c.android ?? null, minAppVersion: c.settings?.minAppVersion ?? null });
       }).catch(() => {});
       const t = await auth.load();
       if (t) {

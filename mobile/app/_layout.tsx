@@ -4,6 +4,7 @@ import { Platform, View } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { routeForNotification, setUpChannels } from '../lib/push';
 import { addInstallTags } from '../lib/web-base';
+import UpdatePrompt from '../components/UpdatePrompt';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { SessionProvider } from '../lib/session';
@@ -37,6 +38,7 @@ function Shell() {
       <View style={{ flex: 1, backgroundColor: Platform.OS === 'web' ? colors.frame : colors.bg }}>
         <View style={{ flex: 1, width: '100%', maxWidth: Platform.OS === 'web' ? 760 : undefined, alignSelf: 'center', backgroundColor: colors.bg }}>
           <Stack key={`${dark}-${prefs.textSize}`} screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }} />
+          <UpdatePrompt />
         </View>
       </View>
     </>

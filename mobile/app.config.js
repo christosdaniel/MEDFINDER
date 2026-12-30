@@ -8,16 +8,21 @@ const fs = require('fs');
 const path = require('path');
 
 const mapsKey = process.env.GOOGLE_MAPS_ANDROID_KEY;
+// APP_BUILD (set by CI to the run number) numbers each build: version 1.0.N, Android versionCode N.
+// Local builds are 0 and never show the update prompt.
+const build = Number(process.env.APP_BUILD) || 0;
 const firebase = fs.existsSync(path.join(__dirname, 'google-services.json'));
 
 module.exports = ({ config }) => ({
   ...config,
+  ...(build ? { version: `1.0.${build}` } : {}),
   android: {
     ...config.android,
+    ...(build ? { versionCode: build } : {}),
     ...(mapsKey ? { config: { ...(config.android?.config || {}), googleMaps: { apiKey: mapsKey } } } : {}),
     ...(firebase ? { googleServicesFile: './google-services.json' } : {}),
   },
-  extra: { ...config.extra, androidMaps: !!mapsKey },
+  extra: { ...config.extra, androidMaps: !!mapsKey, build },
   web: {
     ...config.web,
     name: 'MedFinder',

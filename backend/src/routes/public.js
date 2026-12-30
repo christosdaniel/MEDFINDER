@@ -1,6 +1,7 @@
 // Public endpoints used by the patient app (and anyone browsing):
 // app config, home feed, medicine search, pharmacy directory.
 import { Router } from 'express';
+import { latestAndroidRelease } from '../lib/app-release.js';
 import { POLICY_VERSION } from '../modules/privacy/policy-version.js';
 import jwt from 'jsonwebtoken';
 import { db, getSetting } from '../db.js';
@@ -103,6 +104,8 @@ r.get('/config', async (req, res) => {
     // Shown in the app: while the free AI tier is used, prompts may be used by the provider to improve its models.
     aiTestMode: !config.aiNoTraining && !!(process.env.ANTHROPIC_API_KEY || process.env.GEMINI_API_KEY),
     policyVersion: POLICY_VERSION,
+    // Newest Android build and its download, so older installs can offer the update.
+    android: app === 'patient' ? await latestAndroidRelease() : null,
     mapsWebKey: config.googleMaps.webKey || null,
     privacyUrl: `${config.siteUrl}/privacy.html`,
     termsUrl: `${config.siteUrl}/terms.html`,
