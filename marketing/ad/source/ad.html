@@ -81,7 +81,10 @@ html, body { width: 1080px; height: 1920px; overflow: hidden; font-family: F, sa
 const END = new URLSearchParams(location.search).get('end') || 'soon';
 document.getElementById('endtext').textContent = END === 'download' ? 'Download for Android' : 'Coming soon to Android';
 document.getElementById('c3').textContent = END === 'download' ? 'MedFinder Ghana' : 'MedFinder Ghana · Android first';
-window.DURATION = 27;
+window.DURATION = 32;
+// New (voiceover) time -> original animation time, piecewise linear.
+const WARP = [[0,0],[4.2,3.4],[7.2,5.6],[10.2,8.6],[13.6,11.8],[15.5,13.7],[17.4,15.6],[19.4,16.2],[21.8,19.6],[23.9,21.7],[25.9,23.6],[29.3,24.6],[32,27]];
+const warp = (t) => { for (let i = 1; i < WARP.length; i++) { const [a, oa] = WARP[i - 1], [b, ob] = WARP[i]; if (t <= b) return oa + (t - a) / (b - a) * (ob - oa); } return 27; };
 const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
 const clamp = (x) => Math.max(0, Math.min(1, x));
 const p = (t, a, b) => clamp((t - a) / (b - a));
@@ -91,7 +94,7 @@ const vis = (el, on) => { el.style.display = on ? '' : 'none'; };
 // App timeline: [start, end] of each screen, and which caption shows.
 const SCREENS = [[5.6, 8.6], [8.6, 11.8], [11.8, 13.7], [13.7, 15.6], [15.6, 19.6], [19.6, 21.7], [21.7, 23.6]];
 const CAPS = [[5.6, 8.6], [8.6, 11.8], [11.8, 15.6], [15.6, 19.6], [19.6, 21.7], [21.7, 23.6]];
-window.seek = (t) => {
+const seekOld = (t) => {
   // 1 Problem
   vis($('#problem'), t < 5.6);
   $('#p1').style.opacity = out3(p(t, 0.15, 0.6)); $('#p1').style.transform = `translateY(${(1 - out3(p(t, 0.15, 0.6))) * 40}px)`;
@@ -132,6 +135,7 @@ window.seek = (t) => {
   $('#c3').style.opacity = p(t, 25.2, 25.6);
   const fade = p(t, 26.4, 27); document.body.style.filter = fade ? `brightness(${1 - fade * 0}) opacity(${1})` : '';
 };
+window.seek = (t) => seekOld(warp(t));
 window.seek(0);
 </script>
 </body></html>
